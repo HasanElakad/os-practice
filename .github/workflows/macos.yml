@@ -1,0 +1,26 @@
+name: macOS checks and build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify scheduling and lecture examples
+        run: bash scripts/check.sh
+      - name: Build desktop app
+        run: bash scripts/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OS-Practice-macOS
+          path: dist/OS Practice.zip
+          if-no-files-found: error
+          retention-days: 14

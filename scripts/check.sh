@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build
+swiftc -swift-version 6 -O \
+    Sources/Scheduling.swift Sources/ProblemTable.swift Sources/PracticeProgress.swift \
+    Sources/LectureQuestions.swift Tests/SchedulingChecks.swift \
+    -o .build/scheduling-checks
+.build/scheduling-checks
