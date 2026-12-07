@@ -55,7 +55,9 @@ A typical task moves through **planned → in progress → ready for review → 
 | `Sources/PracticeProgress.swift` | Replay of student placements and queue state |
 | `Sources/ProblemTable.swift` | Table input validation and random generation |
 | `Sources/LectureQuestions.swift` | Lecture question data and slide references |
-| `Sources/PracticeApp.swift` | Desktop interface |
+| [`macos/`](macos/) | SwiftUI desktop interface and Mac app resources |
+| [`windows/`](windows/) | Windows desktop edition workspace |
+| [`shared/`](shared/) | Cross-platform exercise data and expected result conventions |
 | `Sources/Resources/` | University crest |
 | `scripts/` | Validation, icon generation, and app packaging |
 | `Tests/` | Scheduling regression checks |

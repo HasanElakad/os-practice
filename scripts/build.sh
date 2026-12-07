@@ -10,13 +10,13 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 swiftc -swift-version 6 -O -target "$(uname -m)-apple-macosx14.0" \
     Sources/Scheduling.swift Sources/ProblemTable.swift Sources/PracticeProgress.swift \
-    Sources/LectureQuestions.swift Sources/Deadlock.swift Sources/DeadlockPractice.swift Sources/PracticeApp.swift \
+    Sources/LectureQuestions.swift Sources/Deadlock.swift macos/DeadlockPractice.swift macos/PracticeApp.swift \
     -o "$app/Contents/MacOS/OSPractice"
 
 iconset=".build/OSPractice.iconset"
-swift scripts/make-icon.swift Sources/Resources/Academy.png "$iconset"
+swift macos/make-icon.swift Sources/Resources/Academy.png "$iconset"
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
-cp Sources/Info.plist "$app/Contents/Info.plist"
+cp macos/Info.plist "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 

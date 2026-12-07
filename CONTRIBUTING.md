@@ -44,6 +44,8 @@ Keep the scheduler separate from the interface. Verify changes with small worked
 
 ## Coding assistant handoffs
 
+Read [AGENTS.md](AGENTS.md) for platform boundaries and the Windows-to-macOS feature workflow.
+
 - [I/O Devices handoff](docs/io-devices-handoff.md) covers the exercise module and how to match the existing interface.
 - [Windows port handoff](docs/windows-port-handoff.md) covers the Windows edition, parity checks, and installer.
 
