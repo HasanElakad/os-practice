@@ -42,6 +42,10 @@ git push -u origin feature/my-change
 
 Keep the scheduler separate from the interface. Verify changes with small worked examples covering arrivals, idle intervals, ties, preemption, quantum expiration, and simultaneous CPU activity when relevant. New queue settings must affect the answer key and the student replay consistently.
 
+## I/O Devices handoff
+
+Use the [I/O Devices handoff prompt](docs/io-devices-handoff.md) to brief a coding assistant on the module and its review workflow.
+
 ## Recording progress for Dr. Mustafa
 
 Post completed work, remaining work, and any questions on the relevant issue before each review. After an in-person demonstration, record the date, what was shown, feedback received, and next steps. Link the demonstrated commit or pull request so the TA can inspect the exact version.
