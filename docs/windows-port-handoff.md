@@ -1,0 +1,19 @@
+# Windows port handoff
+
+Kamal, paste the prompt below into your coding assistant from the OS Practice repository. If you are also implementing I/O Devices, use the [I/O Devices handoff](io-devices-handoff.md) for that work and attach the I/O lecture deck there.
+
+## Prompt to paste
+
+> Build a Windows desktop edition of **OS Practice** in this repository for [issue #4](https://github.com/HasanElakad/os-practice/issues/4). Start from the latest `origin/main` on a dedicated branch such as `feature/windows-port`. Keep the I/O Devices feature on its own branch and PR. Preserve any existing work in the checkout.
+>
+> **Use the Mac app as the reference.** Read `README.md`, `CONTRIBUTING.md`, `Sources/PracticeApp.swift`, and `Sources/DeadlockPractice.swift`. Use the existing app screenshots or ask Hasan for a walkthrough if you need to check a visual detail from Windows. Match the Mac app’s sidebar order, layout, labels, panels, colors, feedback, and exercise flow with Windows controls. Keep Windows code and packaging under `windows/`. Leave the SwiftUI/AppKit app, macOS workflows, and Mac package behavior intact. Avoid redesigning the app or changing how existing exercises are graded.
+>
+> **Build a native Windows app.** Use C# and WPF on .NET 10 LTS for the Windows edition. Keep the exercise logic separate from the interface so it can be tested without opening a window. Use the Swift models in `Sources/Scheduling.swift`, `Sources/ProblemTable.swift`, `Sources/PracticeProgress.swift`, and `Sources/Deadlock.swift` as the behavior reference. Reuse platform-neutral question data where practical. For any logic you port to C#, create shared input and expected-result fixtures that can be checked against both engines so later changes can be caught on both platforms.
+>
+> **Deliver parity in reviewable steps.** Get the app shell and one complete Scheduling exercise working first. Then bring over the other Scheduling modes and Deadlock. Preserve custom and random inputs, lecture questions in slide order with the original slide numbers and input data, immediate and end-only checking, Undo, Reset, and worked solutions. In Deadlock, include graph updates, Banker’s Need row checking and autofill, and valid alternate safe sequences. Keep the presentation controls that let the instructor reveal a step at a time. Match exercise outcomes before polishing animations. Add Windows I/O Devices after the I/O behavior and lecture examples are reviewed, using those same inputs and results. Keep the existing placeholders for unfinished topics.
+>
+> **Verify and package on Windows.** Cover Scheduling ties, arrivals, idle time, preemption, and custom queue quanta. Cover both a cycle that can clear and a deadlocked graph, safe and unsafe Banker’s examples, and undo/replay. Check common lecture presets against `Sources/LectureQuestions.swift` and the Deadlock question data. Run the Windows checks and smoke-test the UI from the normal app entry point. Add a Windows GitHub Actions check alongside the existing Mac check. Produce a self-contained Windows x64 build and an installer such as `OS Practice Setup.exe` for direct downloads through GitHub or the course LMS. Document the exact build and install steps and test installation, launching, and uninstalling on Windows. Keep generated packages out of Git and attach the build as a CI artifact for review.
+>
+> **Hand it back for review.** Open a Windows PR targeting `main` and link issue #4. Summarize feature parity, any remaining differences, the tests and installation checks, and include Windows screenshots. Keep unfinished milestones visible in the PR or issue. Leave the PR open for Hasan and Dr. Mustafa to review.
+
+Microsoft documents self-contained WPF builds for direct download distribution. [Windows app publishing guide](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app)

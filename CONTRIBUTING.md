@@ -42,9 +42,10 @@ git push -u origin feature/my-change
 
 Keep the scheduler separate from the interface. Verify changes with small worked examples covering arrivals, idle intervals, ties, preemption, quantum expiration, and simultaneous CPU activity when relevant. New queue settings must affect the answer key and the student replay consistently.
 
-## I/O Devices handoff
+## Coding assistant handoffs
 
-Use the [I/O Devices handoff prompt](docs/io-devices-handoff.md) to brief a coding assistant on the module and its review workflow.
+- [I/O Devices handoff](docs/io-devices-handoff.md) covers the exercise module and how to match the existing interface.
+- [Windows port handoff](docs/windows-port-handoff.md) covers the Windows edition, parity checks, and installer.
 
 ## Recording progress for Dr. Mustafa
 
