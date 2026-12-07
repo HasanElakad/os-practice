@@ -14,7 +14,7 @@ The CPU scheduling module supports FCFS, SJF, SRTF, Round Robin, and multilevel 
 - Use immediate feedback or check a completed attempt.
 - View the final schedule and worked waiting and turnaround calculations.
 
-The Deadlock module covers resource-allocation graphs and Banker’s algorithm. It includes lecture questions, random and custom tables, step-by-step practice, and controls to reveal one step or the full solution in class. Synchronization, main memory, virtual memory, processes, threads, and I/O exercises are planned.
+The Deadlock module covers resource-allocation graphs and Banker’s algorithm. It includes lecture questions, random and custom tables, step-by-step practice, and controls to reveal one step or the full solution in class. The sidebar also includes I/O Devices, which is in development. Other planned topics include synchronization, main memory, virtual memory, processes, and threads.
 
 ## Platform status
 

@@ -49,16 +49,8 @@ private struct Lecture: Identifiable, Equatable {
 
     static let scheduling = Lecture(name: "CPU Scheduling", icon: "chart.bar.xaxis")
     static let deadlock = Lecture(name: "Deadlock", icon: "lock.shield")
-    static let all = [
-        scheduling,
-        Lecture(name: "Processes", icon: "square.stack"),
-        Lecture(name: "Threads", icon: "point.3.connected.trianglepath.dotted"),
-        deadlock,
-        Lecture(name: "Synchronization", icon: "arrow.trianglehead.clockwise"),
-        Lecture(name: "Main Memory", icon: "memorychip"),
-        Lecture(name: "Virtual Memory", icon: "rectangle.on.rectangle"),
-        Lecture(name: "I/O Devices", icon: "externaldrive")
-    ]
+    static let ioDevices = Lecture(name: "I/O Devices", icon: "externaldrive")
+    static let all = [scheduling, deadlock, ioDevices]
 }
 
 private struct Flight: Identifiable {
