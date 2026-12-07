@@ -37,6 +37,20 @@ struct SchedulingChecks {
             if question.slide == 158 { precondition(result.end == 83) }
             if question.slide == 159 { precondition(result.end == 127) }
         }
-        print("Scheduling, custom queues, student replay, and lecture examples passed.")
+        let deadlockQuestions = DeadlockProblem.lectureQuestions
+        precondition(deadlockQuestions.allSatisfy(\.isValid))
+        precondition(deadlockQuestions.map(\.positive) == [true, true, false, true, true, false])
+        let multipleInstances = deadlockQuestions[1]
+        precondition(multipleInstances.firstInvalidStep(in: [0]) == 0)
+        precondition(multipleInstances.firstInvalidStep(in: [3, 2, 1, 0]) == nil)
+        let banker = deadlockQuestions[3]
+        precondition(banker.required[1] == [1, 2, 2])
+        precondition(banker.firstInvalidStep(in: [3, 1, 0, 2, 4]) == nil)
+        precondition(banker.work(after: [3]) == [5, 4, 3])
+        for mode in DeadlockMode.allCases {
+            for _ in 0..<40 { precondition(DeadlockProblem.random(mode).isValid) }
+        }
+
+        print("Scheduling, custom queues, student replay, and scheduling and deadlock lecture examples passed.")
     }
 }

@@ -1,13 +1,13 @@
 import AppKit
 import SwiftUI
 
-private let ink = Color(red: 0.08, green: 0.13, blue: 0.23)
-private let muted = Color(red: 0.33, green: 0.39, blue: 0.49)
-private let lineColor = Color(red: 0.87, green: 0.90, blue: 0.94)
-private let paper = Color(red: 0.95, green: 0.96, blue: 0.98)
-private let blue = Color(red: 0.15, green: 0.31, blue: 0.83)
-private let red = Color(red: 0.70, green: 0.12, blue: 0.20)
-private let green = Color(red: 0.08, green: 0.42, blue: 0.30)
+let ink = Color(red: 0.08, green: 0.13, blue: 0.23)
+let muted = Color(red: 0.33, green: 0.39, blue: 0.49)
+let lineColor = Color(red: 0.87, green: 0.90, blue: 0.94)
+let paper = Color(red: 0.95, green: 0.96, blue: 0.98)
+let blue = Color(red: 0.15, green: 0.31, blue: 0.83)
+let red = Color(red: 0.70, green: 0.12, blue: 0.20)
+let green = Color(red: 0.08, green: 0.42, blue: 0.30)
 private let processColors: [Color] = [
     Color(red: 0.14, green: 0.29, blue: 0.73),
     Color(red: 0.05, green: 0.44, blue: 0.39),
@@ -48,11 +48,12 @@ private struct Lecture: Identifiable, Equatable {
     var id: String { name }
 
     static let scheduling = Lecture(name: "CPU Scheduling", icon: "chart.bar.xaxis")
+    static let deadlock = Lecture(name: "Deadlock", icon: "lock.shield")
     static let all = [
         scheduling,
         Lecture(name: "Processes", icon: "square.stack"),
         Lecture(name: "Threads", icon: "point.3.connected.trianglepath.dotted"),
-        Lecture(name: "Deadlock", icon: "lock.shield"),
+        deadlock,
         Lecture(name: "Synchronization", icon: "arrow.trianglehead.clockwise"),
         Lecture(name: "Main Memory", icon: "memorychip"),
         Lecture(name: "Virtual Memory", icon: "rectangle.on.rectangle"),
@@ -67,7 +68,7 @@ private struct Flight: Identifiable {
     var frame: CGRect
 }
 
-private struct Shake: GeometryEffect {
+struct Shake: GeometryEffect {
     var animatableData: Double
 
     func effectValue(size: CGSize) -> ProjectionTransform {
@@ -82,7 +83,7 @@ private struct FrameKey: PreferenceKey {
     }
 }
 
-private extension View {
+extension View {
     func reportFrame(_ key: String) -> some View {
         background {
             GeometryReader { geometry in
@@ -110,6 +111,7 @@ private extension View {
 
 private struct PracticeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var deadlockQuestionsPresented = false
     @State private var lecture = Lecture.scheduling
     @State private var algorithm = Algorithm.rr
     @State private var exercise = Exercise.example(for: .rr)
@@ -179,15 +181,21 @@ private struct PracticeView: View {
             sidebar
             VStack(spacing: 0) {
                 topBar
-                ScrollView {
-                    Group {
+                ZStack {
+                    lectureScroll {
                         if lecture == .scheduling { practice }
                         else { placeholder }
                     }
-                    .frame(maxWidth: 1220)
-                    .padding(.horizontal, 30)
-                    .padding(.vertical, 25)
-                    .frame(maxWidth: .infinity)
+                    .opacity(lecture == .deadlock ? 0 : 1)
+                    .allowsHitTesting(lecture != .deadlock)
+                    .accessibilityHidden(lecture == .deadlock)
+
+                    lectureScroll {
+                        DeadlockPractice(questionsPresented: $deadlockQuestionsPresented)
+                    }
+                    .opacity(lecture == .deadlock ? 1 : 0)
+                    .allowsHitTesting(lecture == .deadlock)
+                    .accessibilityHidden(lecture != .deadlock)
                 }
                 .background(paper)
             }
@@ -222,6 +230,16 @@ private struct PracticeView: View {
                 else { staticPolicies = policies }
                 rebuildSchedule()
             }
+        }
+    }
+
+    private func lectureScroll<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ScrollView {
+            content()
+                .frame(maxWidth: 1220)
+                .padding(.horizontal, 30)
+                .padding(.vertical, 25)
+                .frame(maxWidth: .infinity)
         }
     }
 
@@ -302,6 +320,13 @@ private struct PracticeView: View {
                 }
                 .buttonStyle(PrimaryButton())
                 .disabled(flight != nil)
+            } else if lecture == .deadlock {
+                Button {
+                    deadlockQuestionsPresented = true
+                } label: {
+                    Label("Lecture questions", systemImage: "rectangle.on.rectangle.angled")
+                }
+                .buttonStyle(PrimaryButton())
             }
         }
         .font(.system(size: 13))
@@ -1005,7 +1030,7 @@ private struct PickerButton: ButtonStyle {
     }
 }
 
-private struct OutlineButton: ButtonStyle {
+struct OutlineButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -1019,7 +1044,7 @@ private struct OutlineButton: ButtonStyle {
     }
 }
 
-private struct PrimaryButton: ButtonStyle {
+struct PrimaryButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
