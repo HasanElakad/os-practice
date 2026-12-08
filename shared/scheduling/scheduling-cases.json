@@ -1,0 +1,68 @@
+{
+  "description": "CPU scheduling cases shared by the Swift engine (Sources/Scheduling.swift) and the Windows engine (windows/OSPractice.Core). Values come from Tests/SchedulingChecks.swift and hand-worked lecture charts.",
+  "source": "04 scheduling.pptx for cases with a slide number. Slide numbers are one-based.",
+  "conventions": {
+    "jobs": "Each job is [arrival, burst, priority, group]. Priority 2 and group 0 are the defaults.",
+    "segments": "Each segment is [lane, start, end, process]. Process is zero-based (0 is P1); -1 is idle. Segments are sorted by start, then lane.",
+    "policies": "Queue policies are quanta in ms; 0 means FCFS. Omit to use the algorithm's defaults.",
+    "replay": "A replay case places answer-key segments by index, then checks the student's remaining bursts and ready queues at the cutoff."
+  },
+  "cases": [
+    {
+      "id": "lecture-fcfs", "slide": 21, "algorithm": "fcfs", "prioritize": false,
+      "jobs": [[0, 24, 2, 0], [0, 3, 2, 0], [0, 3, 2, 0]],
+      "expected": { "segments": [[0, 0, 24, 0], [0, 24, 27, 1], [0, 27, 30, 2]], "end": 30, "waiting": [0, 24, 27], "turnaround": [24, 27, 30] }
+    },
+    {
+      "id": "lecture-sjf", "slide": 43, "algorithm": "sjf", "prioritize": false,
+      "jobs": [[0, 6, 2, 0], [2, 8, 2, 0], [4, 7, 2, 0], [5, 3, 2, 0]],
+      "expected": { "segments": [[0, 0, 6, 0], [0, 6, 9, 3], [0, 9, 16, 2], [0, 16, 24, 1]], "end": 24, "waiting": [0, 14, 5, 1], "turnaround": [6, 22, 12, 4] }
+    },
+    {
+      "id": "lecture-srtf", "slide": 67, "algorithm": "srtf", "prioritize": false,
+      "jobs": [[0, 8, 2, 0], [1, 4, 2, 0], [2, 9, 2, 0], [3, 5, 2, 0]],
+      "expected": { "segments": [[0, 0, 1, 0], [0, 1, 5, 1], [0, 5, 10, 3], [0, 10, 17, 0], [0, 17, 26, 2]], "end": 26, "waiting": [9, 0, 15, 2], "turnaround": [17, 4, 24, 7] }
+    },
+    {
+      "id": "lecture-priority", "slide": 88, "algorithm": "fcfs", "prioritize": true,
+      "jobs": [[0, 10, 3, 0], [0, 1, 1, 0], [0, 2, 4, 0], [0, 1, 5, 0], [0, 5, 2, 0]],
+      "expected": { "segments": [[0, 0, 1, 1], [0, 1, 6, 4], [0, 6, 16, 0], [0, 16, 18, 2], [0, 18, 19, 3]], "end": 19, "waiting": [6, 0, 16, 18, 1], "turnaround": [16, 1, 18, 19, 6] }
+    },
+    {
+      "id": "lecture-round-robin", "slide": 103, "algorithm": "rr", "prioritize": false,
+      "jobs": [[0, 24, 2, 0], [0, 3, 2, 0], [0, 3, 2, 0]],
+      "expected": { "segments": [[0, 0, 4, 0], [0, 4, 7, 1], [0, 7, 10, 2], [0, 10, 14, 0], [0, 14, 18, 0], [0, 18, 22, 0], [0, 22, 26, 0], [0, 26, 30, 0]], "end": 30, "waiting": [6, 4, 7], "turnaround": [30, 7, 10] }
+    },
+    {
+      "id": "srtf-preemption", "algorithm": "srtf", "prioritize": false,
+      "jobs": [[0, 8, 2, 0], [1, 4, 2, 0], [2, 2, 2, 0]],
+      "expected": { "segments": [[0, 0, 1, 0], [0, 1, 2, 1], [0, 2, 4, 2], [0, 4, 7, 1], [0, 7, 14, 0]], "end": 14 }
+    },
+    {
+      "id": "fcfs-idle", "algorithm": "fcfs", "prioritize": false,
+      "jobs": [[0, 2, 2, 0], [5, 3, 2, 0]],
+      "expected": { "segments": [[0, 0, 2, 0], [0, 2, 5, -1], [0, 5, 8, 1]], "end": 8, "waiting": [0, 0], "turnaround": [2, 3] }
+    },
+    {
+      "id": "feedback-custom-quanta", "algorithm": "feedback", "prioritize": false, "policies": [2, 4, 0],
+      "jobs": [[0, 9, 2, 0], [0, 3, 2, 0]],
+      "expected": { "segmentEnds": [2, 4, 8, 9, 12], "end": 12 },
+      "replay": { "placements": [0], "cutoff": 2, "bursts": [[9, 7], [3]], "queues": [[1], [0], []] }
+    },
+    {
+      "id": "parallel-custom-quanta", "algorithm": "parallel", "prioritize": false, "policies": [2, 4, 0],
+      "jobs": [[0, 9, 2, 0], [0, 3, 2, 0]],
+      "expected": { "processEnds": { "0": [2, 6, 9] } }
+    },
+    {
+      "id": "lecture-one-cpu-per-queue", "slide": 158, "algorithm": "parallel", "prioritize": false,
+      "jobs": [[0, 7, 2, 0], [1, 60, 2, 0], [2, 20, 2, 0], [3, 40, 2, 0]],
+      "expected": { "end": 83 }
+    },
+    {
+      "id": "lecture-one-cpu-for-all", "slide": 159, "algorithm": "feedback", "prioritize": false,
+      "jobs": [[0, 7, 2, 0], [1, 60, 2, 0], [2, 20, 2, 0], [3, 40, 2, 0]],
+      "expected": { "end": 127 }
+    }
+  ]
+}

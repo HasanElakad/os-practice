@@ -18,7 +18,7 @@ The Deadlock module covers resource-allocation graphs and Banker’s algorithm. 
 
 ## Platform status
 
-The working prototype uses SwiftUI and AppKit and runs on **macOS 14 or later**. The local build targets the Mac's processor architecture. Windows support requires a compatible interface and packaging work. Windows installers are a planned deliverable.
+The working prototype uses SwiftUI and AppKit and runs on **macOS 14 or later**. The local build targets the Mac's processor architecture. A native Windows edition (C# and WPF on .NET 10) lives in [`windows/`](windows/) with the same screens and exercises. It ships as a self-contained x64 installer, `OS Practice Setup.exe`. See the [Windows README](windows/README.md) for build and install steps.
 
 ## Build and run on macOS
 

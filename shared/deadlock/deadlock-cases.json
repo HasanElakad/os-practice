@@ -1,0 +1,61 @@
+{
+  "description": "Deadlock cases shared by the Swift engine (Sources/Deadlock.swift) and the Windows engine (windows/OSPractice.Core). Values come from Tests/SchedulingChecks.swift and hand-worked lecture examples.",
+  "source": "Deadlock lecture deck. Slide numbers are one-based and match DeadlockProblem.lectureQuestions.",
+  "conventions": {
+    "processes": "Process indices are zero-based. Graph problems label them P1, P2, ...; Banker problems label them P0, P1, ....",
+    "finishOrder": "The worked solution repeatedly finishes the lowest-numbered process whose need fits Work.",
+    "steps": "stepChecks give a student's finish order and the index of the first invalid step, or null when every step is valid. Any valid order is accepted."
+  },
+  "cases": [
+    {
+      "id": "graph-four-resource-types", "mode": "graph", "slide": 24,
+      "available": [0, 0, 0, 3],
+      "allocation": [[0, 1, 0, 0], [1, 1, 0, 0], [0, 0, 1, 0]],
+      "demand": [[1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0]],
+      "expected": { "positive": true, "finishOrder": [2, 1, 0], "unresolved": [] }
+    },
+    {
+      "id": "graph-multiple-instances", "mode": "graph", "slide": 27,
+      "available": [0, 0],
+      "allocation": [[0, 1], [1, 0], [1, 0], [0, 1]],
+      "demand": [[1, 0], [0, 0], [0, 1], [0, 0]],
+      "expected": {
+        "positive": true, "finishOrder": [1, 0, 2, 3], "unresolved": [],
+        "stepChecks": [{ "steps": [0], "firstInvalid": 0 }, { "steps": [3, 2, 1, 0], "firstInvalid": null }]
+      }
+    },
+    {
+      "id": "graph-three-competing", "mode": "graph", "slide": 30,
+      "available": [0, 0, 0, 3],
+      "allocation": [[0, 1, 0, 0], [1, 1, 0, 0], [0, 0, 1, 0]],
+      "demand": [[1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0]],
+      "expected": { "positive": false, "finishOrder": [], "unresolved": [0, 1, 2] }
+    },
+    {
+      "id": "banker-five-processes", "mode": "banker", "slide": 59,
+      "available": [3, 3, 2],
+      "allocation": [[0, 1, 0], [2, 0, 0], [3, 0, 2], [2, 1, 1], [0, 0, 2]],
+      "demand": [[7, 5, 3], [3, 2, 2], [9, 0, 2], [2, 2, 2], [4, 3, 3]],
+      "expected": {
+        "positive": true, "finishOrder": [1, 3, 0, 2, 4], "unresolved": [],
+        "need": [[7, 4, 3], [1, 2, 2], [6, 0, 0], [0, 1, 1], [4, 3, 1]],
+        "workAfter": { "steps": [3], "work": [5, 4, 3] },
+        "stepChecks": [{ "steps": [3, 1, 0, 2, 4], "firstInvalid": null }, { "steps": [0], "firstInvalid": 0 }]
+      }
+    },
+    {
+      "id": "banker-after-granting-p2", "mode": "banker", "slide": 75,
+      "available": [0, 3, 2],
+      "allocation": [[0, 1, 0], [2, 0, 0], [6, 0, 2], [2, 1, 1], [0, 0, 2]],
+      "demand": [[7, 5, 3], [3, 2, 2], [9, 0, 2], [2, 2, 2], [4, 3, 3]],
+      "expected": { "positive": true, "finishOrder": [3, 1, 2, 0, 4], "unresolved": [] }
+    },
+    {
+      "id": "banker-after-granting-p0", "mode": "banker", "slide": 99,
+      "available": [0, 1, 0],
+      "allocation": [[3, 3, 2], [2, 0, 0], [3, 0, 2], [2, 1, 1], [0, 0, 2]],
+      "demand": [[7, 5, 3], [3, 2, 2], [9, 0, 2], [2, 2, 2], [4, 3, 3]],
+      "expected": { "positive": false, "finishOrder": [], "unresolved": [0, 1, 2, 3, 4] }
+    }
+  ]
+}
