@@ -1,0 +1,40 @@
+name: Windows checks and build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Verify engines, shared cases, and UI smoke flows
+        run: powershell -ExecutionPolicy Bypass -File windows/check.ps1
+      - name: Build self-contained app and installer
+        run: powershell -ExecutionPolicy Bypass -File windows/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OS-Practice-Windows-x64
+          path: |
+            dist/windows/OS Practice Setup.exe
+            dist/windows/OS-Practice-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OS-Practice-Windows-screenshots
+          path: .build/windows-smoke
+          if-no-files-found: ignore
+          retention-days: 14

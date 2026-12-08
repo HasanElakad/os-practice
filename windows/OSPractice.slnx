@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="OSPractice.Core/OSPractice.Core.csproj" />
+  <Project Path="OSPractice.Checks/OSPractice.Checks.csproj" />
+  <Project Path="OSPractice.App/OSPractice.App.csproj" />
+</Solution>

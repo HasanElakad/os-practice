@@ -1,0 +1,291 @@
+{
+  "description": "Disk scheduling presets and worked results for the I/O Devices module. Both the macOS (Swift) and Windows (C#) engines load this file in their checks.",
+  "source": "IO devices.pptx (Stallings, Operating Systems: Internals and Design Principles, Chapter 11). Slide numbers are one-based. The deck itself is kept outside Git.",
+  "conventions": {
+    "tracks": "Tracks are numbered 0 to maxTrack. The lecture disk has 200 tracks, 0 to 199.",
+    "distance": "Each leg moves the head |to - from| tracks. A step's distance is the sum of its legs. A request on the head's current track costs 0.",
+    "average": "Average seek length = total head movement / number of requests. Slide 29 prints 27.5 for SSTF; 248 / 9 is 27.56, so the engines report 27.56.",
+    "fifo": "Serve requests in queue (arrival) order.",
+    "sstf": "Serve the pending request closest to the head. Equally close requests are all accepted from the student; the worked solution takes the earlier request in the queue.",
+    "scan": "Serve requests in the direction of travel in the order the arm reaches them. With sweepToEdge false (the lecture's Table 11.2), the arm reverses after the last request in that direction. With sweepToEdge true, it first travels to track 0 or maxTrack, and that travel is counted.",
+    "cscan": "Serve requests in the direction of travel. With sweepToEdge false (the lecture's Table 11.2), the arm returns from the last request directly to the farthest pending request on the other side, and the return is counted (184 to 18 = 166). With sweepToEdge true, it travels to the edge, returns to the opposite edge, then moves to the request. All three legs are counted.",
+    "repeated": "Repeated requests for the same track are separate requests. The second one costs 0 when the head is already there. Either copy is accepted from the student.",
+    "allowedFirst": "allowedFirst lists every request index a student may choose first. Tie checks use it."
+  },
+  "cases": [
+    {
+      "id": "lecture-fifo",
+      "title": "First In, First Out",
+      "slide": 25,
+      "resultSlide": 26,
+      "algorithm": "fifo",
+      "start": 100,
+      "maxTrack": 199,
+      "direction": "increasing",
+      "sweepToEdge": false,
+      "requests": [55, 58, 39, 18, 90, 160, 150, 38, 184],
+      "expected": {
+        "order": [0, 1, 2, 3, 4, 5, 6, 7, 8],
+        "tracks": [55, 58, 39, 18, 90, 160, 150, 38, 184],
+        "distances": [45, 3, 19, 21, 72, 70, 10, 112, 146],
+        "legs": [[[100, 55]], [[55, 58]], [[58, 39]], [[39, 18]], [[18, 90]], [[90, 160]], [[160, 150]], [[150, 38]], [[38, 184]]],
+        "total": 498,
+        "average": 55.33,
+        "allowedFirst": [0]
+      }
+    },
+    {
+      "id": "lecture-sstf",
+      "title": "Shortest Service Time First",
+      "slide": 28,
+      "resultSlide": 29,
+      "algorithm": "sstf",
+      "start": 100,
+      "maxTrack": 199,
+      "direction": "increasing",
+      "sweepToEdge": false,
+      "requests": [55, 58, 39, 18, 90, 160, 150, 38, 184],
+      "expected": {
+        "order": [4, 1, 0, 2, 7, 3, 6, 5, 8],
+        "tracks": [90, 58, 55, 39, 38, 18, 150, 160, 184],
+        "distances": [10, 32, 3, 16, 1, 20, 132, 10, 24],
+        "legs": [[[100, 90]], [[90, 58]], [[58, 55]], [[55, 39]], [[39, 38]], [[38, 18]], [[18, 150]], [[150, 160]], [[160, 184]]],
+        "total": 248,
+        "average": 27.56,
+        "allowedFirst": [4]
+      }
+    },
+    {
+      "id": "lecture-scan",
+      "title": "SCAN",
+      "slide": 30,
+      "resultSlide": 31,
+      "algorithm": "scan",
+      "start": 100,
+      "maxTrack": 199,
+      "direction": "increasing",
+      "sweepToEdge": false,
+      "requests": [55, 58, 39, 18, 90, 160, 150, 38, 184],
+      "expected": {
+        "order": [6, 5, 8, 4, 1, 0, 2, 7, 3],
+        "tracks": [150, 160, 184, 90, 58, 55, 39, 38, 18],
+        "distances": [50, 10, 24, 94, 32, 3, 16, 1, 20],
+        "legs": [[[100, 150]], [[150, 160]], [[160, 184]], [[184, 90]], [[90, 58]], [[58, 55]], [[55, 39]], [[39, 38]], [[38, 18]]],
+        "total": 250,
+        "average": 27.78,
+        "allowedFirst": [6]
+      }
+    },
+    {
+      "id": "lecture-cscan",
+      "title": "C-SCAN",
+      "slide": 32,
+      "resultSlide": 33,
+      "algorithm": "cscan",
+      "start": 100,
+      "maxTrack": 199,
+      "direction": "increasing",
+      "sweepToEdge": false,
+      "requests": [55, 58, 39, 18, 90, 160, 150, 38, 184],
+      "expected": {
+        "order": [6, 5, 8, 3, 7, 2, 0, 1, 4],
+        "tracks": [150, 160, 184, 18, 38, 39, 55, 58, 90],
+        "distances": [50, 10, 24, 166, 20, 1, 16, 3, 32],
+        "legs": [[[100, 150]], [[150, 160]], [[160, 184]], [[184, 18]], [[18, 38]], [[38, 39]], [[39, 55]], [[55, 58]], [[58, 90]]],
+        "total": 322,
+        "average": 35.78,
+        "allowedFirst": [6]
+      }
+    },
+    {
+      "id": "sstf-tie",
+      "title": "SSTF with two equally close requests",
+      "algorithm": "sstf",
+      "start": 50,
+      "maxTrack": 199,
+      "direction": "increasing",
+      "sweepToEdge": false,
+      "requests": [40, 60, 70],
+      "expected": {
+        "order": [0, 1, 2],
+        "tracks": [40, 60, 70],
+        "distances": [10, 20, 10],
+        "legs": [[[50, 40]], [[40, 60]], [[60, 70]]],
+        "total": 40,
+        "average": 13.33,
+        "allowedFirst": [0, 1]
+      }
+    },
+    {
+      "id": "scan-decreasing-repeated",
+      "title": "SCAN toward lower tracks with a request on the start track and a repeated track",
+      "algorithm": "scan",
+      "start": 50,
+      "maxTrack": 99,
+      "direction": "decreasing",
+      "sweepToEdge": false,
+      "requests": [50, 30, 30, 80, 10],
+      "expected": {
+        "order": [0, 1, 2, 4, 3],
+        "tracks": [50, 30, 30, 10, 80],
+        "distances": [0, 20, 0, 20, 70],
+        "legs": [[[50, 50]], [[50, 30]], [[30, 30]], [[30, 10]], [[10, 80]]],
+        "total": 110,
+        "average": 22,
+        "allowedFirst": [0]
+      }
+    },
+    {
+      "id": "fifo-repeated",
+      "title": "FIFO with repeated tracks",
+      "algorithm": "fifo",
+      "start": 20,
+      "maxTrack": 99,
+      "direction": "increasing",
+      "sweepToEdge": false,
+      "requests": [20, 35, 35, 10],
+      "expected": {
+        "order": [0, 1, 2, 3],
+        "tracks": [20, 35, 35, 10],
+        "distances": [0, 15, 0, 25],
+        "legs": [[[20, 20]], [[20, 35]], [[35, 35]], [[35, 10]]],
+        "total": 40,
+        "average": 10,
+        "allowedFirst": [0]
+      }
+    },
+    {
+      "id": "scan-edge",
+      "title": "SCAN that sweeps to the last track before reversing",
+      "algorithm": "scan",
+      "start": 53,
+      "maxTrack": 199,
+      "direction": "increasing",
+      "sweepToEdge": true,
+      "requests": [98, 183, 37, 122, 14, 124, 65, 67],
+      "expected": {
+        "order": [6, 7, 0, 3, 5, 1, 2, 4],
+        "tracks": [65, 67, 98, 122, 124, 183, 37, 14],
+        "distances": [12, 2, 31, 24, 2, 59, 178, 23],
+        "legs": [[[53, 65]], [[65, 67]], [[67, 98]], [[98, 122]], [[122, 124]], [[124, 183]], [[183, 199], [199, 37]], [[37, 14]]],
+        "total": 331,
+        "average": 41.38,
+        "allowedFirst": [6]
+      }
+    },
+    {
+      "id": "cscan-edge",
+      "title": "C-SCAN that sweeps to the last track and wraps to track 0",
+      "algorithm": "cscan",
+      "start": 53,
+      "maxTrack": 199,
+      "direction": "increasing",
+      "sweepToEdge": true,
+      "requests": [98, 183, 37, 122, 14, 124, 65, 67],
+      "expected": {
+        "order": [6, 7, 0, 3, 5, 1, 4, 2],
+        "tracks": [65, 67, 98, 122, 124, 183, 14, 37],
+        "distances": [12, 2, 31, 24, 2, 59, 229, 23],
+        "legs": [[[53, 65]], [[65, 67]], [[67, 98]], [[98, 122]], [[122, 124]], [[124, 183]], [[183, 199], [199, 0], [0, 14]], [[14, 37]]],
+        "total": 382,
+        "average": 47.75,
+        "allowedFirst": [6]
+      }
+    },
+    {
+      "id": "cscan-decreasing",
+      "title": "C-SCAN toward lower tracks with the lecture requests",
+      "algorithm": "cscan",
+      "start": 100,
+      "maxTrack": 199,
+      "direction": "decreasing",
+      "sweepToEdge": false,
+      "requests": [55, 58, 39, 18, 90, 160, 150, 38, 184],
+      "expected": {
+        "order": [4, 1, 0, 2, 7, 3, 8, 5, 6],
+        "tracks": [90, 58, 55, 39, 38, 18, 184, 160, 150],
+        "distances": [10, 32, 3, 16, 1, 20, 166, 24, 10],
+        "legs": [[[100, 90]], [[90, 58]], [[58, 55]], [[55, 39]], [[39, 38]], [[38, 18]], [[18, 184]], [[184, 160]], [[160, 150]]],
+        "total": 282,
+        "average": 31.33,
+        "allowedFirst": [4]
+      }
+    },
+    {
+      "id": "scan-reverse-at-start",
+      "title": "SCAN with no request ahead of the head",
+      "algorithm": "scan",
+      "start": 190,
+      "maxTrack": 199,
+      "direction": "increasing",
+      "sweepToEdge": false,
+      "requests": [10, 20],
+      "expected": {
+        "order": [1, 0],
+        "tracks": [20, 10],
+        "distances": [170, 10],
+        "legs": [[[190, 20]], [[20, 10]]],
+        "total": 180,
+        "average": 90,
+        "allowedFirst": [1]
+      }
+    },
+    {
+      "id": "scan-reverse-at-start-edge",
+      "title": "SCAN with no request ahead, sweeping to the last track first",
+      "algorithm": "scan",
+      "start": 190,
+      "maxTrack": 199,
+      "direction": "increasing",
+      "sweepToEdge": true,
+      "requests": [10, 20],
+      "expected": {
+        "order": [1, 0],
+        "tracks": [20, 10],
+        "distances": [188, 10],
+        "legs": [[[190, 199], [199, 20]], [[20, 10]]],
+        "total": 198,
+        "average": 99,
+        "allowedFirst": [1]
+      }
+    },
+    {
+      "id": "scan-endpoint",
+      "title": "SCAN with requests on both end tracks",
+      "algorithm": "scan",
+      "start": 5,
+      "maxTrack": 9,
+      "direction": "decreasing",
+      "sweepToEdge": true,
+      "requests": [0, 9],
+      "expected": {
+        "order": [0, 1],
+        "tracks": [0, 9],
+        "distances": [5, 9],
+        "legs": [[[5, 0]], [[0, 9]]],
+        "total": 14,
+        "average": 7,
+        "allowedFirst": [0]
+      }
+    },
+    {
+      "id": "cscan-endpoint-wrap",
+      "title": "C-SCAN that reaches the last track on a request and wraps",
+      "algorithm": "cscan",
+      "start": 5,
+      "maxTrack": 9,
+      "direction": "increasing",
+      "sweepToEdge": true,
+      "requests": [9, 2],
+      "expected": {
+        "order": [0, 1],
+        "tracks": [9, 2],
+        "distances": [4, 11],
+        "legs": [[[5, 9]], [[9, 0], [0, 2]]],
+        "total": 15,
+        "average": 7.5,
+        "allowedFirst": [0]
+      }
+    }
+  ]
+}
