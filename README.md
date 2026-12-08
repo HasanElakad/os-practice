@@ -14,7 +14,7 @@ The CPU scheduling module supports FCFS, SJF, SRTF, Round Robin, and multilevel 
 - Use immediate feedback or check a completed attempt.
 - View the final schedule and worked waiting and turnaround calculations.
 
-The Deadlock module covers resource-allocation graphs and Banker’s algorithm. It includes lecture questions, random and custom tables, step-by-step practice, and controls to reveal one step or the full solution in class. The sidebar also includes I/O Devices, which is in development. Other planned topics include synchronization, main memory, virtual memory, processes, and threads.
+The Deadlock module covers resource-allocation graphs and Banker’s algorithm. It includes lecture questions, random and custom tables, step-by-step practice, and controls to reveal one step or the full solution in class. The I/O Devices module covers disk scheduling with FIFO, SSTF, SCAN, and C-SCAN. Students pick the next track request, watch the head path and total head movement, and compare a worked distance calculation, using the lecture's Table 11.2 example or their own requests. Other planned topics include synchronization, main memory, virtual memory, processes, and threads.
 
 ## Platform status
 
@@ -55,12 +55,13 @@ A typical task moves through **planned → in progress → ready for review → 
 | `Sources/PracticeProgress.swift` | Replay of student placements and queue state |
 | `Sources/ProblemTable.swift` | Table input validation and random generation |
 | `Sources/LectureQuestions.swift` | Lecture question data and slide references |
+| `Sources/DiskScheduling.swift` | Disk scheduling algorithms, student replay, and I/O lecture presets |
 | [`macos/`](macos/) | SwiftUI desktop interface and Mac app resources |
 | [`windows/`](windows/) | Windows desktop edition workspace |
 | [`shared/`](shared/) | Cross-platform exercise data and expected result conventions |
 | `Sources/Resources/` | University crest |
 | `scripts/` | Validation, icon generation, and app packaging |
-| `Tests/` | Scheduling regression checks |
+| `Tests/` | Scheduling, deadlock, and disk scheduling regression checks |
 
 The repository includes structured question data with slide references. The original course presentations and PDFs are kept outside the repository. The crest identifies the course prototype. Permission for wider redistribution of course material and university branding should be confirmed before public release.
 

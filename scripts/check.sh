@@ -7,3 +7,7 @@ swiftc -swift-version 6 -O \
     Sources/LectureQuestions.swift Sources/Deadlock.swift Tests/SchedulingChecks.swift \
     -o .build/scheduling-checks
 .build/scheduling-checks
+swiftc -swift-version 6 -O \
+    Sources/DiskScheduling.swift Tests/DiskSchedulingChecks.swift \
+    -o .build/disk-scheduling-checks
+.build/disk-scheduling-checks
