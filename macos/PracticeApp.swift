@@ -104,6 +104,7 @@ extension View {
 private struct PracticeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var deadlockQuestionsPresented = false
+    @State private var ioQuestionsPresented = false
     @State private var lecture = Lecture.scheduling
     @State private var algorithm = Algorithm.rr
     @State private var exercise = Exercise.example(for: .rr)
@@ -178,9 +179,9 @@ private struct PracticeView: View {
                         if lecture == .scheduling { practice }
                         else { placeholder }
                     }
-                    .opacity(lecture == .deadlock ? 0 : 1)
-                    .allowsHitTesting(lecture != .deadlock)
-                    .accessibilityHidden(lecture == .deadlock)
+                    .opacity(lecture == .deadlock || lecture == .ioDevices ? 0 : 1)
+                    .allowsHitTesting(lecture != .deadlock && lecture != .ioDevices)
+                    .accessibilityHidden(lecture == .deadlock || lecture == .ioDevices)
 
                     lectureScroll {
                         DeadlockPractice(questionsPresented: $deadlockQuestionsPresented)
@@ -188,6 +189,13 @@ private struct PracticeView: View {
                     .opacity(lecture == .deadlock ? 1 : 0)
                     .allowsHitTesting(lecture == .deadlock)
                     .accessibilityHidden(lecture != .deadlock)
+
+                    lectureScroll {
+                        IODevicesPractice(questionsPresented: $ioQuestionsPresented)
+                    }
+                    .opacity(lecture == .ioDevices ? 1 : 0)
+                    .allowsHitTesting(lecture == .ioDevices)
+                    .accessibilityHidden(lecture != .ioDevices)
                 }
                 .background(paper)
             }
@@ -315,6 +323,13 @@ private struct PracticeView: View {
             } else if lecture == .deadlock {
                 Button {
                     deadlockQuestionsPresented = true
+                } label: {
+                    Label("Lecture questions", systemImage: "rectangle.on.rectangle.angled")
+                }
+                .buttonStyle(PrimaryButton())
+            } else if lecture == .ioDevices {
+                Button {
+                    ioQuestionsPresented = true
                 } label: {
                     Label("Lecture questions", systemImage: "rectangle.on.rectangle.angled")
                 }
