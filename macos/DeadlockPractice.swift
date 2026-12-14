@@ -4,6 +4,10 @@ struct DeadlockPractice: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var processMovement
     @Binding var questionsPresented: Bool
+    @EnvironmentObject private var log: PracticeLog
+    let restore: RestoreRequest?
+    @Binding var present: Lecture?
+    @State private var attemptID = UUID()
     @State private var problem = DeadlockProblem.lectureQuestions[1]
     @State private var steps: [Int] = []
     @State private var need: [[String]] = []
@@ -36,12 +40,12 @@ struct DeadlockPractice: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Deadlock").font(.system(size: 35, weight: .bold)).tracking(-1.1)
+                    Text(problem.mode.rawValue).font(.system(size: 29, weight: .bold)).tracking(-1.1)
                     Text(problem.title + (problem.slide.map { " · Slide \($0)" } ?? ""))
                         .font(.system(size: 14)).foregroundStyle(muted)
                 }
                 Spacer()
-                Menu(problem.mode.rawValue) {
+                Menu("Change method") {
                     ForEach(DeadlockMode.allCases) { mode in
                         Button(mode.rawValue) {
                             if mode != problem.mode, let example = DeadlockProblem.lectureQuestions.first(where: { $0.mode == mode }) {
@@ -53,10 +57,23 @@ struct DeadlockPractice: View {
                 .fixedSize()
                 .accessibilityLabel("Deadlock exercise type")
             }
+            Metrics(lecture:.deadlock,items:[
+                ("square.stack.3d.up","Work",vector(work)),
+                ("checkmark.circle","Finished","\(steps.count) / \(problem.processes.count)"),
+                ("hourglass","Remaining","\(remaining.count)")])
             problemPanel
-            if problem.mode == .graph { graphPanel }
+            if problem.mode == .graph { ResourceGraph(problem:problem,steps:steps) }
             practicePanel
             if solution { solutionPanel }
+        }
+        .onChange(of: present) { _, target in
+            if target == .deadlock {
+                present = nil
+                Presentation.show(snapshot)
+            }
+        }
+        .onChange(of: restore?.id) { _, _ in
+            if let restore { resume(restore) }
         }
         .sheet(isPresented: $questionsPresented) {
             DeadlockQuestionBrowser { load($0) }
@@ -135,7 +152,7 @@ struct DeadlockPractice: View {
                     .foregroundStyle(steps.contains(process) ? muted : ink)
                 }
             }
-            Text("Available  \(vector(problem.available))").mono().foregroundStyle(blue)
+            Text("Available  \(vector(problem.available))").mono().foregroundStyle(Lecture.deadlock.accent)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .panel()
@@ -184,9 +201,11 @@ struct DeadlockPractice: View {
 
     private func checkNeedRows(_ processes: some Sequence<Int>) {
         checkedNeedRows.formUnion(processes)
+        record(processes.allSatisfy(needRowCorrect) ? nil : "Incorrect Need values.")
     }
 
     private func fillNeedRows(_ processes: some Sequence<Int>) {
+        defer { record(assisted:true) }
         let required = problem.required
         for process in processes {
             need[process] = required[process].map(String.init)
@@ -203,6 +222,7 @@ struct DeadlockPractice: View {
             need.indices.contains(process) && need[process].indices.contains(resource) ? need[process][resource] : ""
         } set: { value in
             guard need.indices.contains(process), need[process].indices.contains(resource) else { return }
+            defer { record() }
             need[process][resource] = value
             checkedNeedRows.remove(process)
             checked = false
@@ -216,100 +236,25 @@ struct DeadlockPractice: View {
         .accessibilityLabel("\(problem.process(process)) need for \(problem.resource(resource))\(invalid ? ", incorrect or blank" : "")")
     }
 
-    private var graphPanel: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text("Resource-allocation graph").font(.system(size: 18, weight: .bold))
-            HStack(spacing: 18) {
-                Label("Allocated to process", systemImage: "arrow.up").foregroundStyle(blue)
-                Label("Requested by process", systemImage: "arrow.down").foregroundStyle(red)
-            }
-            .font(.system(size: 11))
-            ZStack {
-                ForEach(problem.processes, id: \.self) { process in
-                    Canvas { context, size in
-                        let top = position(process, count: problem.processes.count, y: 21, width: size.width)
-                        for resource in problem.resources {
-                            let bottom = position(resource, count: problem.resources.count, y: size.height - 21, width: size.width)
-                            let start = CGPoint(x: top.x, y: top.y + 17)
-                            let end = CGPoint(x: bottom.x, y: bottom.y - 17)
-                            let held = problem.allocation[process][resource]
-                            let requested = problem.demand[process][resource]
-                            if held > 0 { drawEdge(context, from: end, to: start, offset: -5, color: blue, units: held) }
-                            if requested > 0 { drawEdge(context, from: start, to: end, offset: 5, color: red, units: requested) }
-                        }
-                    }
-                    .opacity(steps.contains(process) ? 0 : 1)
-                }
-                Canvas { context, size in
-                    for process in problem.processes {
-                        let point = position(process, count: problem.processes.count, y: 21, width: size.width)
-                        drawNode(context, at: point, title: problem.process(process), rounded: true,
-                                 finished: steps.contains(process))
-                    }
-                    for resource in problem.resources {
-                        let point = position(resource, count: problem.resources.count, y: size.height - 21, width: size.width)
-                        drawNode(context, at: point, title: "\(problem.resource(resource)) · \(work[resource]) free", rounded: false)
-                    }
-                }
-            }
-            .frame(height: 165)
-            .background(paper, in: RoundedRectangle(cornerRadius: 10))
-            .accessibilityLabel("Resource graph. Allocation and request amounts are also listed in the problem table.")
-        }
-        .panel()
-    }
-
-    private func position(_ index: Int, count: Int, y: CGFloat, width: CGFloat) -> CGPoint {
-        CGPoint(x: width * (CGFloat(index) + 0.5) / CGFloat(count), y: y)
-    }
-
-    private func drawNode(_ context: GraphicsContext, at point: CGPoint, title: String, rounded: Bool, finished: Bool = false) {
-        let width: CGFloat = rounded ? 49 : 91
-        let rect = CGRect(x: point.x - width / 2, y: point.y - 15, width: width, height: 30)
-        let shape = Path(roundedRect: rect, cornerRadius: rounded ? 15 : 6)
-        context.fill(shape, with: .color(finished ? green.opacity(0.12) : .white))
-        context.stroke(shape, with: .color(finished ? green : lineColor), lineWidth: 1)
-        context.draw(Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(finished ? green : ink), at: point)
-    }
-
-    private func drawEdge(_ context: GraphicsContext, from: CGPoint, to: CGPoint, offset: CGFloat, color: Color, units: Int) {
-        let start = CGPoint(x: from.x + offset, y: from.y)
-        let end = CGPoint(x: to.x + offset, y: to.y)
-        let angle = atan2(end.y - start.y, end.x - start.x)
-        let path = Path { path in
-            path.move(to: start)
-            path.addLine(to: end)
-            for wing in [-0.5, 0.5] {
-                path.move(to: end)
-                path.addLine(to: CGPoint(x: end.x - 8 * cos(angle + wing), y: end.y - 8 * sin(angle + wing)))
-            }
-        }
-        context.stroke(path, with: .color(color.opacity(0.82)), style: StrokeStyle(lineWidth: 1.5, dash: color == red ? [5, 3] : []))
-        if units > 1 {
-            let center = CGPoint(x: (start.x + end.x) / 2 + offset, y: (start.y + end.y) / 2)
-            context.draw(Text("\(units)").font(.system(size: 11, weight: .bold)).foregroundStyle(color), at: center)
-        }
-    }
-
     private var practicePanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Work through the exercise").font(.system(size: 18, weight: .bold))
                     HStack(spacing: 6) {
-                        Text("Work").mono().foregroundStyle(blue)
+                        Text("Work").mono().foregroundStyle(Lecture.deadlock.accent)
                         ForEach(problem.resources, id: \.self) { resource in
                             Text("\(problem.resource(resource))  \(work[resource])")
                                 .mono()
                                 .contentTransition(.numericText())
                                 .padding(.horizontal, 7).padding(.vertical, 4)
-                                .background(blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
-                                .foregroundStyle(blue)
+                                .background(Lecture.deadlock.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+                                .foregroundStyle(Lecture.deadlock.accent)
                         }
                     }
                 }
                 Spacer()
-                Button(solution ? "Hide final answer" : "Show final answer") { solution.toggle() }
+                Button(solution ? "Hide final answer" : "Show final answer") { solution.toggle(); if solution { record(assisted:true) } }
                     .buttonStyle(OutlineButton())
             }
             HStack(spacing: 7) {
@@ -318,9 +263,9 @@ struct DeadlockPractice: View {
                     let invalid = checked && invalidStep == index
                     if index != 0 { Image(systemName: "arrow.right").foregroundStyle(muted).font(.system(size: 10)) }
                     Text(problem.process(process))
-                        .mono().foregroundStyle(invalid ? red : blue)
+                        .mono().foregroundStyle(invalid ? red : Lecture.deadlock.accent)
                         .padding(.horizontal, 10).padding(.vertical, 7)
-                        .background((invalid ? red : blue).opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
+                        .background((invalid ? red : Lecture.deadlock.accent).opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
                         .matchedGeometryEffect(id: process, in: processMovement, properties: .position)
                         .accessibilityLabel(invalid ? "\(problem.process(process)), incorrect step" : problem.process(process))
                 }
@@ -421,7 +366,33 @@ struct DeadlockPractice: View {
         return Int(need[p][r].trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    private var snapshot: Attempt {
+        .resources(ResourceAttempt(problem:problem,steps:steps,need:need,checkedRows:checkedNeedRows,
+                                   verdict:verdict,deferred:deferFeedback,checked:checked,message:message))
+    }
+
+    private func record(_ mistake: String? = nil, assisted: Bool = false) {
+        log.save(attemptID,snapshot,solved:complete,progress:"\(steps.count) / \(problem.processes.count) processes",
+                 mistake:mistake,assisted:assisted)
+    }
+
+    private func resume(_ request: RestoreRequest) {
+        guard case .resources(let a) = request.record.attempt else { return }
+        load(a.problem)
+        deferFeedback = a.deferred
+        if !request.retry {
+            attemptID = request.record.id
+            steps = a.steps
+            need = a.need
+            checkedNeedRows = a.checkedRows
+            verdict = a.verdict
+            checked = a.checked
+            message = a.message
+        }
+    }
+
     private func finish(_ process: Int) {
+        defer { record(message.isEmpty ? nil : message) }
         if !deferFeedback && !needCorrect {
             blockedProcess = nil
             checked = true
@@ -440,6 +411,7 @@ struct DeadlockPractice: View {
 
     private func classify(_ answer: Bool) {
         guard verdict == nil else { return }
+        defer { if verdict == nil || deferFeedback { record(message.isEmpty ? nil : message) } }
         if !deferFeedback {
             if !needCorrect {
                 checked = true
@@ -461,6 +433,7 @@ struct DeadlockPractice: View {
     }
 
     private func check() {
+        defer { record(complete ? nil : message) }
         checked = true
         if let invalidStep {
             message = "Step \(invalidStep + 1) is incorrect. \(problem.process(steps[invalidStep])) could not finish with Work \(vector(problem.work(after: Array(steps.prefix(invalidStep)))))."
@@ -476,6 +449,7 @@ struct DeadlockPractice: View {
     }
 
     private func reveal() {
+        defer { record(assisted:true) }
         if !needCorrect {
             fillNeedRows(problem.processes)
         } else if let next = remaining.first(where: { problem.canFinish($0, after: steps) }) {
@@ -486,6 +460,7 @@ struct DeadlockPractice: View {
     }
 
     private func undo() {
+        defer { record() }
         if verdict != nil { verdict = nil }
         else { withAnimation(stepAnimation) { _ = steps.popLast() } }
         blockedProcess = nil
@@ -499,6 +474,7 @@ struct DeadlockPractice: View {
     }
 
     private func reset() {
+        attemptID = UUID()
         steps = []
         need = problem.processes.map { _ in problem.resources.map { _ in "" } }
         checkedNeedRows = []
@@ -538,7 +514,7 @@ private struct DeadlockQuestionBrowser: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                 ForEach(DeadlockProblem.lectureQuestions) { question in
                     VStack(alignment: .leading, spacing: 7) {
-                        Text("Slide \(question.slide ?? 0)").mono(11).foregroundStyle(blue)
+                        Text("Slide \(question.slide ?? 0)").mono(11).foregroundStyle(Lecture.deadlock.accent)
                         Text(question.title).font(.system(size: 15, weight: .bold))
                         Text(question.mode.rawValue).font(.system(size: 12)).foregroundStyle(muted)
                         Spacer(minLength: 3)
@@ -667,6 +643,87 @@ private struct DeadlockTableEditor: View {
     private func resizeColumns(_ count: Int, matrix: inout [[String]]) {
         matrix = matrix.map { row in
             count < row.count ? Array(row.prefix(count)) : row + ["0"]
+        }
+    }
+}
+
+struct ResourceGraph: View {
+    let problem: DeadlockProblem
+    let steps: [Int]
+    private var work: [Int] { problem.work(after:steps) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Resource-allocation graph").font(.system(size: 18, weight: .bold))
+            HStack(spacing: 18) {
+                Label("Allocated to process", systemImage: "arrow.up").foregroundStyle(Lecture.deadlock.accent)
+                Label("Requested by process", systemImage: "arrow.down").foregroundStyle(red)
+            }
+            .font(.system(size: 11))
+            ZStack {
+                ForEach(problem.processes, id: \.self) { process in
+                    Canvas { context, size in
+                        let top = position(process, count: problem.processes.count, y: 21, width: size.width)
+                        for resource in problem.resources {
+                            let bottom = position(resource, count: problem.resources.count, y: size.height - 21, width: size.width)
+                            let start = CGPoint(x: top.x, y: top.y + 17)
+                            let end = CGPoint(x: bottom.x, y: bottom.y - 17)
+                            let held = problem.allocation[process][resource]
+                            let requested = problem.demand[process][resource]
+                            if held > 0 { drawEdge(context, from: end, to: start, offset: -5, color: Lecture.deadlock.accent, units: held) }
+                            if requested > 0 { drawEdge(context, from: start, to: end, offset: 5, color: red, units: requested) }
+                        }
+                    }
+                    .opacity(steps.contains(process) ? 0 : 1)
+                }
+                Canvas { context, size in
+                    for process in problem.processes {
+                        let point = position(process, count: problem.processes.count, y: 21, width: size.width)
+                        drawNode(context, at: point, title: problem.process(process), rounded: true,
+                                 finished: steps.contains(process))
+                    }
+                    for resource in problem.resources {
+                        let point = position(resource, count: problem.resources.count, y: size.height - 21, width: size.width)
+                        drawNode(context, at: point, title: "\(problem.resource(resource)) · \(work[resource]) free", rounded: false)
+                    }
+                }
+            }
+            .frame(height: 165)
+            .background(paper, in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityLabel("Resource graph. Allocation and request amounts are also listed in the problem table.")
+        }
+        .panel()
+    }
+
+    private func position(_ index: Int, count: Int, y: CGFloat, width: CGFloat) -> CGPoint {
+        CGPoint(x: width * (CGFloat(index) + 0.5) / CGFloat(count), y: y)
+    }
+
+    private func drawNode(_ context: GraphicsContext, at point: CGPoint, title: String, rounded: Bool, finished: Bool = false) {
+        let width: CGFloat = rounded ? 49 : 91
+        let rect = CGRect(x: point.x - width / 2, y: point.y - 15, width: width, height: 30)
+        let shape = Path(roundedRect: rect, cornerRadius: rounded ? 15 : 6)
+        context.fill(shape, with: .color(finished ? green.opacity(0.12) : .white))
+        context.stroke(shape, with: .color(finished ? green : lineColor), lineWidth: 1)
+        context.draw(Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(finished ? green : ink), at: point)
+    }
+
+    private func drawEdge(_ context: GraphicsContext, from: CGPoint, to: CGPoint, offset: CGFloat, color: Color, units: Int) {
+        let start = CGPoint(x: from.x + offset, y: from.y)
+        let end = CGPoint(x: to.x + offset, y: to.y)
+        let angle = atan2(end.y - start.y, end.x - start.x)
+        let path = Path { path in
+            path.move(to: start)
+            path.addLine(to: end)
+            for wing in [-0.5, 0.5] {
+                path.move(to: end)
+                path.addLine(to: CGPoint(x: end.x - 8 * cos(angle + wing), y: end.y - 8 * sin(angle + wing)))
+            }
+        }
+        context.stroke(path, with: .color(color.opacity(0.82)), style: StrokeStyle(lineWidth: 1.5, dash: color == red ? [5, 3] : []))
+        if units > 1 {
+            let center = CGPoint(x: (start.x + end.x) / 2 + offset, y: (start.y + end.y) / 2)
+            context.draw(Text("\(units)").font(.system(size: 11, weight: .bold)).foregroundStyle(color), at: center)
         }
     }
 }

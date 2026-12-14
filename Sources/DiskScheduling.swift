@@ -1,6 +1,6 @@
 import Foundation
 
-enum DiskAlgorithm: String, CaseIterable, Identifiable {
+enum DiskAlgorithm: String, CaseIterable, Identifiable, Codable {
     case fifo, sstf, scan, cscan
     var id: Self { self }
 
@@ -34,14 +34,14 @@ enum DiskAlgorithm: String, CaseIterable, Identifiable {
     var usesDirection: Bool { self == .scan || self == .cscan }
 }
 
-enum HeadDirection: String, CaseIterable, Identifiable {
+enum HeadDirection: String, CaseIterable, Identifiable, Codable {
     case increasing, decreasing
     var id: Self { self }
     var title: String { self == .increasing ? "Toward higher tracks" : "Toward lower tracks" }
     var reversed: Self { self == .increasing ? .decreasing : .increasing }
 }
 
-struct DiskProblem: Equatable {
+struct DiskProblem: Equatable, Codable {
     static let requestLimit = 16
     static let maximumTrackLimit = 999
 

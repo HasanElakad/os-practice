@@ -8,7 +8,7 @@ let paper = Color(red: 0.95, green: 0.96, blue: 0.98)
 let blue = Color(red: 0.15, green: 0.31, blue: 0.83)
 let red = Color(red: 0.70, green: 0.12, blue: 0.20)
 let green = Color(red: 0.08, green: 0.42, blue: 0.30)
-private let processColors: [Color] = [
+let processColors: [Color] = [
     Color(red: 0.14, green: 0.29, blue: 0.73),
     Color(red: 0.05, green: 0.44, blue: 0.39),
     Color(red: 0.48, green: 0.23, blue: 0.71),
@@ -26,9 +26,11 @@ private func showAbout() {
 
 @main
 struct OSPracticeApp: App {
+    @StateObject private var log = PracticeLog()
     var body: some Scene {
         WindowGroup {
             PracticeView()
+                .environmentObject(log)
                 .frame(minWidth: 980, minHeight: 670)
                 .preferredColorScheme(.light)
         }
@@ -42,15 +44,12 @@ struct OSPracticeApp: App {
     }
 }
 
-private struct Lecture: Identifiable, Equatable {
-    let name: String
-    let icon: String
-    var id: String { name }
+enum Page: Equatable { case home, history, practice }
 
-    static let scheduling = Lecture(name: "CPU Scheduling", icon: "chart.bar.xaxis")
-    static let deadlock = Lecture(name: "Deadlock", icon: "lock.shield")
-    static let ioDevices = Lecture(name: "I/O Devices", icon: "externaldrive")
-    static let all = [scheduling, deadlock, ioDevices]
+struct RestoreRequest {
+    let record: PracticeRecord
+    let retry: Bool
+    let id = UUID()
 }
 
 private struct Flight: Identifiable {
@@ -84,10 +83,15 @@ extension View {
         }
     }
 
+    func screenVisible(_ active: Bool) -> some View {
+        opacity(active ? 1 : 0).allowsHitTesting(active).accessibilityHidden(!active).disabled(!active)
+    }
+
     func panel() -> some View {
-        padding(20)
+        padding(17)
             .background(.white, in: RoundedRectangle(cornerRadius: 16))
             .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(lineColor) }
+            .shadow(color: ink.opacity(0.035), radius: 6, y: 3)
     }
 
     func captionLabel() -> some View {
@@ -105,6 +109,11 @@ private struct PracticeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var deadlockQuestionsPresented = false
     @State private var ioQuestionsPresented = false
+    @EnvironmentObject private var log: PracticeLog
+    @State private var page = Page.home
+    @State private var attemptID = UUID()
+    @State private var restore: RestoreRequest?
+    @State private var present: Lecture?
     @State private var lecture = Lecture.scheduling
     @State private var algorithm = Algorithm.rr
     @State private var exercise = Exercise.example(for: .rr)
@@ -120,7 +129,7 @@ private struct PracticeView: View {
     @State private var simulation = Simulation.run(.rr, jobs: Exercise.example(for: .rr).jobs)
     @State private var answers: [String: Int] = [:]
     @State private var checked: [String: Int] = [:]
-    @State private var history: [(step: String, previous: Int?)] = []
+    @State private var history: [CPUAttempt.Placement] = []
     @State private var selectedStep: String?
     @State private var hintVisible = false
     @State private var deferFeedback = false
@@ -175,31 +184,28 @@ private struct PracticeView: View {
             VStack(spacing: 0) {
                 topBar
                 ZStack {
+                    lectureScroll { practice }
+                        .screenVisible(page == .practice && lecture == .scheduling)
                     lectureScroll {
-                        if lecture == .scheduling { practice }
-                        else { placeholder }
-                    }
-                    .opacity(lecture == .deadlock || lecture == .ioDevices ? 0 : 1)
-                    .allowsHitTesting(lecture != .deadlock && lecture != .ioDevices)
-                    .accessibilityHidden(lecture == .deadlock || lecture == .ioDevices)
-
+                        DeadlockPractice(questionsPresented: $deadlockQuestionsPresented, restore: restore, present: $present)
+                    }.screenVisible(page == .practice && lecture == .deadlock)
                     lectureScroll {
-                        DeadlockPractice(questionsPresented: $deadlockQuestionsPresented)
+                        IODevicesPractice(questionsPresented: $ioQuestionsPresented, restore: restore, present: $present)
+                    }.screenVisible(page == .practice && lecture == .ioDevices)
+                    if page != .practice {
+                        lectureScroll {
+                            Dashboard(log:log, history:page == .history, open:open, questions:{ item in
+                                open(item)
+                                showQuestions(item)
+                            }, resume:resume, showAll:{ page = .history })
+                        }.id(page == .history)
                     }
-                    .opacity(lecture == .deadlock ? 1 : 0)
-                    .allowsHitTesting(lecture == .deadlock)
-                    .accessibilityHidden(lecture != .deadlock)
-
-                    lectureScroll {
-                        IODevicesPractice(questionsPresented: $ioQuestionsPresented)
-                    }
-                    .opacity(lecture == .ioDevices ? 1 : 0)
-                    .allowsHitTesting(lecture == .ioDevices)
-                    .accessibilityHidden(lecture != .ioDevices)
                 }
                 .background(paper)
+                if page == .practice { bottomBar }
             }
         }
+        .tint(page == .practice ? lecture.accent : blue)
         .foregroundStyle(ink)
         .overlay(alignment: .topLeading) {
             if let flight {
@@ -238,126 +244,143 @@ private struct PracticeView: View {
             content()
                 .frame(maxWidth: 1220)
                 .padding(.horizontal, 30)
-                .padding(.vertical, 25)
+                .padding(.vertical, 20)
                 .frame(maxWidth: .infinity)
         }
     }
 
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            HStack(spacing: 11) {
-                if let logo {
-                    Image(nsImage: logo)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 48, height: 48)
-                        .accessibilityLabel("OS Practice icon with the university crest")
-                }
-                Text("OS Practice")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.white)
+    private func open(_ item: Lecture) {
+        lecture = item
+        page = .practice
+    }
+
+    private func showQuestions(_ item: Lecture) {
+        switch item {
+        case .scheduling: lectureQuestionsPresented = true
+        case .deadlock: deadlockQuestionsPresented = true
+        case .ioDevices: ioQuestionsPresented = true
+        }
+    }
+
+    private func nav(_ name: String, _ icon: String, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action:action) {
+            HStack(spacing:11) {
+                Image(systemName:icon).frame(width:18)
+                Text(name).font(.system(size:13,weight:selected ? .semibold : .medium))
+                Spacer(minLength:0)
             }
-            .padding(.leading, 6)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("LECTURES")
-                    .captionLabel()
-                    .foregroundStyle(.white.opacity(0.52))
-                    .padding(.leading, 12)
-                    .padding(.bottom, 3)
-                ForEach(Lecture.all) { item in
-                    Button {
-                        lecture = item
-                        flight = nil
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: item.icon)
-                                .frame(width: 18)
-                            Text(item.name).font(.system(size: 13, weight: .medium))
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(height: 41)
-                        .background(lecture == item ? Color(red: 0.21, green: 0.33, blue: 0.62) : .clear,
-                                    in: RoundedRectangle(cornerRadius: 8))
-                        .foregroundStyle(lecture == item ? .white : .white.opacity(0.72))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(lecture == item ? .isSelected : [])
-                }
+            .padding(.horizontal,12).frame(height:41)
+            .background(selected ? Color.white.opacity(0.15) : .clear,in:RoundedRectangle(cornerRadius:9))
+            .foregroundStyle(.white.opacity(selected ? 1 : 0.76)).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var sidebar: some View {
+        VStack(alignment:.leading,spacing:5) {
+            HStack(spacing:10) {
+                if let logo { Image(nsImage:logo).resizable().scaledToFit().frame(width:43,height:43) }
+                Text("OS Practice").font(.system(size:19,weight:.bold)).foregroundStyle(.white)
+            }.padding(.leading,6).padding(.bottom,28)
+            nav("Home","house",page == .home) { page = .home }
+            nav("Practice history","clock.arrow.circlepath",page == .history) { page = .history }
+            Text("MODULES").font(.system(size:10,weight:.bold)).tracking(1.6)
+                .foregroundStyle(.white.opacity(0.52)).padding(.leading,12).padding(.top,26).padding(.bottom,6)
+            ForEach(Lecture.allCases) { item in
+                nav(item.name,item.icon,page == .practice && item == lecture) { open(item) }
             }
             Spacer()
-            Button(action: showAbout) {
-                Label("About", systemImage: "info.circle")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.75))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .frame(height: 36)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            Divider().overlay(.white.opacity(0.12))
+            nav("About","info.circle",false,showAbout)
         }
-        .padding(.bottom, 17)
-        .padding(.horizontal, 17)
-        .padding(.top, 24)
-        .frame(width: 208)
-        .frame(maxHeight: .infinity)
-        .background(ink)
+        .disabled(flight != nil)
+        .padding(.horizontal,15).padding(.top,24).padding(.bottom,13)
+        .frame(width:208).frame(maxHeight:.infinity)
+        .background(LinearGradient(colors:[Color(red:0.085,green:0.15,blue:0.29),ink],startPoint:.top,endPoint:.bottom))
     }
 
     private var topBar: some View {
-        HStack(spacing: 9) {
-            Text("Operating Systems").foregroundStyle(muted)
-            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(muted)
-            Text(lecture.name).fontWeight(.semibold)
-            Spacer()
-            if lecture == .scheduling {
-                Button {
-                    lectureQuestionsPresented = true
-                } label: {
-                    Label("Lecture questions", systemImage: "rectangle.on.rectangle.angled")
-                }
-                .buttonStyle(PrimaryButton())
-                .disabled(flight != nil)
-            } else if lecture == .deadlock {
-                Button {
-                    deadlockQuestionsPresented = true
-                } label: {
-                    Label("Lecture questions", systemImage: "rectangle.on.rectangle.angled")
-                }
-                .buttonStyle(PrimaryButton())
-            } else if lecture == .ioDevices {
-                Button {
-                    ioQuestionsPresented = true
-                } label: {
-                    Label("Lecture questions", systemImage: "rectangle.on.rectangle.angled")
-                }
-                .buttonStyle(PrimaryButton())
+        HStack(spacing:10) {
+            Button { page = .home } label: { Label("Home",systemImage:"house") }
+                .buttonStyle(.plain).foregroundStyle(muted).disabled(flight != nil)
+            if page != .home {
+                Image(systemName:"chevron.right").font(.system(size:9,weight:.bold)).foregroundStyle(muted)
+                Text(page == .practice ? lecture.name : "Practice history").fontWeight(.semibold)
             }
-        }
-        .font(.system(size: 13))
-        .padding(.horizontal, 30)
-        .frame(height: 59)
-        .background(.white)
-        .overlay(alignment: .bottom) { Rectangle().fill(lineColor).frame(height: 1) }
+            Spacer()
+            if page == .practice {
+                Button { showQuestions(lecture) } label: {
+                    Label("Lecture questions",systemImage:"rectangle.on.rectangle.angled")
+                }.buttonStyle(PrimaryButton()).disabled(flight != nil)
+            } else if page == .home {
+                Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day())).foregroundStyle(muted)
+            }
+        }.font(.system(size:13)).padding(.horizontal,28).frame(height:54).background(.white)
+            .overlay(alignment:.bottom) { Divider() }
     }
 
-    private var placeholder: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: lecture.icon).font(.system(size: 34)).foregroundStyle(blue)
-            Text(lecture.name).font(.system(size: 32, weight: .bold))
-            Text("Practice exercises for this lecture are coming later.").foregroundStyle(muted)
-            Button("Open CPU Scheduling") { lecture = .scheduling }.buttonStyle(PrimaryButton())
+    private var bottomBar: some View {
+        HStack {
+            if log.saveFailed {
+                Label("History unavailable on this Mac",systemImage:"exclamationmark.triangle").foregroundStyle(red)
+            } else {
+                Label(lecture.name, systemImage: lecture.icon)
+                    .foregroundStyle(muted)
+            }
+            Spacer()
+            Button {
+                if lecture == .scheduling { Presentation.show(.cpu(snapshot)) }
+                else { present = lecture }
+            } label: {
+                Label("Presentation mode",systemImage:"play.rectangle.on.rectangle")
+                    .font(.system(size:12,weight:.semibold)).padding(.horizontal,8).frame(height:30).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(lecture.accent).disabled(flight != nil)
+            .help("Present the current \(lecture.name) problem in full screen")
+        }.font(.system(size:12)).padding(.horizontal,20).frame(height:36).background(.white)
+            .overlay(alignment:.top) { Divider() }
+    }
+
+    private var snapshot: CPUAttempt {
+        CPUAttempt(algorithm:algorithm,exercise:exercise,columns:columns,policies:configuredPolicies,
+                   example:usesExample,answers:answers,checked:checked,edits:history,deferred:deferFeedback)
+    }
+
+    private func record(_ mistake: String? = nil) {
+        log.save(attemptID,.cpu(snapshot),solved:isSolved,progress:"\(answers.count) / \(steps.count) blocks",mistake:mistake,assisted:solutionVisible)
+    }
+
+    private func resume(_ item: PracticeRecord, _ retry: Bool) {
+        open(item.attempt.lecture)
+        guard case .cpu(let a) = item.attempt else {
+            restore = RestoreRequest(record:item,retry:retry)
+            return
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .panel()
+        algorithm = a.algorithm
+        exercise = a.exercise
+        usesExample = a.example
+        columns = a.columns
+        if algorithm.isFeedback { feedbackPolicies = a.policies }
+        if algorithm.isStaticQueue { staticPolicies = a.policies }
+        deferFeedback = a.deferred
+        rebuildSchedule()
+        if !retry {
+            attemptID = item.id
+            answers = a.answers
+            checked = a.checked
+            history = a.edits
+            selectedStep = errors.first?.id
+        }
     }
 
     private var practice: some View {
         let progress = progress
         return VStack(alignment: .leading, spacing: 16) {
             heading
+            let bursts = progress.bursts.compactMap(\.last)
+            Metrics(lecture:.scheduling,items:[
+                ("clock","Current time","\(solutionVisible ? simulation.end : nextStep?.start ?? simulation.end) ms"),
+                ("checkmark.circle","Finished","\(solutionVisible ? jobs.count : bursts.filter { $0 <= 0 }.count) / \(jobs.count)"),
+                ("hourglass","Burst remaining","\(solutionVisible ? 0 : bursts.map { max(0,$0) }.reduce(0,+)) ms")])
             VStack(alignment: .leading, spacing: 13) {
                 tableControls
                 if algorithm.hasConfigurableQueues {
@@ -377,7 +400,7 @@ private struct PracticeView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("CPU Scheduling").font(.system(size: 35, weight: .bold)).tracking(-1.1)
+                    Text(algorithm.title).font(.system(size: 29, weight: .bold)).tracking(-1.1)
                     Text(exercise.title).font(.system(size: 14)).foregroundStyle(muted)
                 }
                 Spacer(minLength: 8)
@@ -396,7 +419,7 @@ private struct PracticeView: View {
                         }
                     }
                 } label: {
-                    Label(algorithm.title, systemImage: "slider.horizontal.3")
+                    Label("Change method", systemImage: "slider.horizontal.3")
                         .font(.system(size: 13, weight: .semibold))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
@@ -501,6 +524,7 @@ private struct PracticeView: View {
                 }
                 Button {
                     solutionVisible.toggle()
+                    if solutionVisible { record() }
                 } label: {
                     Label(solutionVisible ? "Back to practice" : "Show final answer",
                           systemImage: solutionVisible ? "arrow.uturn.backward" : "eye")
@@ -755,12 +779,11 @@ private struct PracticeView: View {
                         .font(.system(size: 14, weight: .semibold))
                 }
                 Spacer()
-                Toggle("Check only at the end", isOn: $deferFeedback)
+                Toggle("Check only at the end", isOn: Binding(get: { deferFeedback }, set: { deferFeedback = $0; clearAnswers() }))
                     .toggleStyle(.checkbox)
                     .font(.system(size: 12))
                     .disabled(!answers.isEmpty || flight != nil)
                     .help("Choose before the first placement. Reset to change feedback mode.")
-                    .onChange(of: deferFeedback) { _, _ in clearAnswers() }
             }
             ScrollView(.horizontal) {
                 HStack(spacing: 7) {
@@ -955,6 +978,7 @@ private struct PracticeView: View {
     }
 
     private func reject(_ process: Int) {
+        record("At \(nextStep?.start ?? 0) ms, \(name(process)) was incorrect.")
         rejected = process
         showAttemptInSlot = true
         guard !reduceMotion else {
@@ -970,7 +994,8 @@ private struct PracticeView: View {
     }
 
     private func place(_ process: Int, in step: String) {
-        history.append((step, answers[step]))
+        defer { record() }
+        history.append(.init(step: step, previous: answers[step]))
         answers[step] = process
         checked.removeValue(forKey: step)
         selectedStep = nil
@@ -979,6 +1004,7 @@ private struct PracticeView: View {
 
     private func undo() {
         guard let change = history.popLast() else { return }
+        defer { record() }
         answers[change.step] = change.previous
         checked.removeValue(forKey: change.step)
         selectedStep = deferFeedback ? change.step : nil
@@ -989,11 +1015,13 @@ private struct PracticeView: View {
 
     private func check() {
         checked = answers
+        record(errors.isEmpty ? nil : "Incorrect blocks at " + errors.map { "\($0.start) ms" }.joined(separator:", "))
         selectedStep = errors.first?.id ?? steps.first { answers[$0.id] == nil }?.id
         hintVisible = false
     }
 
     private func clearAnswers() {
+        attemptID = UUID()
         answers = [:]
         checked = [:]
         history = []
@@ -1059,7 +1087,7 @@ struct PrimaryButton: ButtonStyle {
             .padding(.horizontal, 14)
             .frame(height: 34)
             .foregroundStyle(.white)
-            .background(blue.opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.45), in: RoundedRectangle(cornerRadius: 7))
+            .background(Color.accentColor.opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.45), in: RoundedRectangle(cornerRadius: 7))
             .contentShape(Rectangle())
     }
 }

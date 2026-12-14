@@ -1,6 +1,6 @@
 import Foundation
 
-enum InputColumn: String, CaseIterable, Identifiable {
+enum InputColumn: String, CaseIterable, Identifiable, Codable {
     case arrival = "Arrival"
     case priority = "Priority"
     case queue = "Queue"

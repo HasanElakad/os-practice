@@ -1,6 +1,6 @@
 import Foundation
 
-enum QueuePolicy: Equatable {
+enum QueuePolicy: Equatable, Codable {
     case fcfs
     case roundRobin(Int)
 
@@ -15,7 +15,7 @@ enum QueuePolicy: Equatable {
     }
 }
 
-enum Algorithm: String, CaseIterable, Identifiable {
+enum Algorithm: String, CaseIterable, Identifiable, Codable {
     case fcfs, sjf, srtf, rr
     case fixed, timeShare, feedback, parallel
     var id: Self { self }
@@ -85,7 +85,7 @@ enum Algorithm: String, CaseIterable, Identifiable {
     }
 }
 
-struct Job: Equatable {
+struct Job: Equatable, Codable {
     let arrival: Int
     let burst: Int
     let priority: Int
@@ -99,7 +99,7 @@ struct Job: Equatable {
     }
 }
 
-struct Exercise {
+struct Exercise: Equatable, Codable {
     let title: String
     let jobs: [Job]
 

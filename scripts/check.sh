@@ -11,3 +11,8 @@ swiftc -swift-version 6 -O \
     Sources/DiskScheduling.swift Tests/DiskSchedulingChecks.swift \
     -o .build/disk-scheduling-checks
 .build/disk-scheduling-checks
+if [[ "$(uname -s)" == Darwin ]]; then
+    swiftc -swift-version 6 -O Sources/*.swift macos/PracticeLog.swift Tests/PracticeLogChecks.swift \
+        -o .build/practice-log-checks
+    .build/practice-log-checks
+fi

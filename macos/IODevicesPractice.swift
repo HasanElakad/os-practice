@@ -3,6 +3,10 @@ import SwiftUI
 struct IODevicesPractice: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var questionsPresented: Bool
+    @EnvironmentObject private var log: PracticeLog
+    let restore: RestoreRequest?
+    @Binding var present: Lecture?
+    @State private var attemptID = UUID()
     @State private var algorithm = DiskLectureQuestion.all[0].algorithm
     @State private var problem = DiskLectureQuestion.all[0].problem
     @State private var usesLecture = true
@@ -43,10 +47,23 @@ struct IODevicesPractice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             heading
+            Metrics(lecture:.ioDevices,items:[
+                ("scope","Head position","Track \(displayedSteps.last?.track ?? problem.start)"),
+                ("arrow.left.and.right","Head movement","\(displayedTotal) tracks"),
+                ("tray","Requests left","\(requestCount - displayedRequests.count)")])
             problemPanel
             diagramPanel
             if !solutionVisible { practicePanel }
             if solutionVisible || isSolved { solutionPanel }
+        }
+        .onChange(of: present) { _, target in
+            if target == .ioDevices {
+                present = nil
+                Presentation.show(snapshot)
+            }
+        }
+        .onChange(of: restore?.id) { _, _ in
+            if let restore { resume(restore) }
         }
         .sheet(isPresented: $questionsPresented) {
             DiskQuestionBrowser { load($0) }
@@ -64,7 +81,7 @@ struct IODevicesPractice: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("I/O Devices").font(.system(size: 35, weight: .bold)).tracking(-1.1)
+                    Text(algorithm.title).font(.system(size: 29, weight: .bold)).tracking(-1.1)
                     Text("Disk scheduling · \(problem.title)").font(.system(size: 14)).foregroundStyle(muted)
                 }
                 Spacer(minLength: 8)
@@ -78,7 +95,7 @@ struct IODevicesPractice: View {
                         }
                     }
                 } label: {
-                    Label(algorithm.title, systemImage: "slider.horizontal.3")
+                    Label("Change method", systemImage: "slider.horizontal.3")
                         .font(.system(size: 13, weight: .semibold))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
@@ -187,7 +204,7 @@ struct IODevicesPractice: View {
         }
         .frame(minWidth: 42)
         .padding(.horizontal, 5).padding(.vertical, 5)
-        .background(served ? paper : blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+        .background(served ? paper : Lecture.ioDevices.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Request \(request + 1), track \(problem.requests[request])\(served ? ", served" : "")")
     }
@@ -208,11 +225,12 @@ struct IODevicesPractice: View {
                 Text("Head movement  \(displayedTotal) tracks")
                     .mono()
                     .contentTransition(.numericText())
-                    .foregroundStyle(blue)
+                    .foregroundStyle(Lecture.ioDevices.accent)
                     .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(blue.opacity(0.08), in: Capsule())
+                    .background(Lecture.ioDevices.accent.opacity(0.08), in: Capsule())
                 Button {
                     solutionVisible.toggle()
+                    if solutionVisible { record(assisted:true) }
                     hintVisible = false
                 } label: {
                     Label(solutionVisible ? "Back to practice" : "Show final answer",
@@ -274,10 +292,10 @@ struct IODevicesPractice: View {
                     .foregroundStyle(wrong ? red : ink)
                     .padding(.horizontal, 9)
                     .frame(height: 28)
-                    .background(selected ? blue.opacity(0.10) : (wrong ? red.opacity(0.08) : (index.isMultiple(of: 2) ? paper : .clear)),
+                    .background(selected ? Lecture.ioDevices.accent.opacity(0.10) : (wrong ? red.opacity(0.08) : (index.isMultiple(of: 2) ? paper : .clear)),
                                 in: RoundedRectangle(cornerRadius: 6))
                     .overlay {
-                        if selected { RoundedRectangle(cornerRadius: 6).strokeBorder(blue, lineWidth: 1.4) }
+                        if selected { RoundedRectangle(cornerRadius: 6).strokeBorder(Lecture.ioDevices.accent, lineWidth: 1.4) }
                     }
                     .contentShape(Rectangle())
                 }
@@ -296,22 +314,21 @@ struct IODevicesPractice: View {
             HStack(spacing: 10) {
                 if let selectedStep {
                     Text("Replace step \(selectedStep + 1)").font(.system(size: 15, weight: .bold))
-                    Text("Head at \(state.head)").mono(11).foregroundStyle(blue)
+                    Text("Head at \(state.head)").mono(11).foregroundStyle(Lecture.ioDevices.accent)
                 } else if !complete {
                     Text("Pick the next request").font(.system(size: 15, weight: .bold))
                     Text("Head at \(state.head)\(algorithm.usesDirection ? " · " + (state.direction == .increasing ? "moving up" : "moving down") : "")")
-                        .mono(11).foregroundStyle(blue)
+                        .mono(11).foregroundStyle(Lecture.ioDevices.accent)
                 } else {
                     Text(deferFeedback && !isSolved ? "All requests placed. Check your answer." : "All requests served.")
                         .font(.system(size: 14, weight: .semibold))
                 }
                 Spacer()
-                Toggle("Check only at the end", isOn: $deferFeedback)
+                Toggle("Check only at the end", isOn: Binding(get: { deferFeedback }, set: { deferFeedback = $0; reset() }))
                     .toggleStyle(.checkbox)
                     .font(.system(size: 12))
                     .disabled(!choices.isEmpty)
                     .help("Choose before the first placement. Reset to change feedback mode.")
-                    .onChange(of: deferFeedback) { _, _ in reset() }
             }
             ScrollView(.horizontal) {
                 HStack(spacing: 7) {
@@ -366,7 +383,7 @@ struct IODevicesPractice: View {
     private func pickButton(_ request: Int) -> some View {
         let used = choices.contains(request)
         let revising = selectedStep.map { choices.indices.contains($0) && choices[$0] == request } ?? false
-        let color = rejected == request ? red : blue
+        let color = rejected == request ? red : Lecture.ioDevices.accent
         return Button { choose(request) } label: {
             VStack(spacing: 1) {
                 Text("\(problem.requests[request])").mono(13).fontWeight(.bold)
@@ -387,7 +404,7 @@ struct IODevicesPractice: View {
     }
 
     private var feedbackBanner: some View {
-        let tone = rejected != nil || !errors.isEmpty ? red : (isSolved ? green : blue)
+        let tone = rejected != nil || !errors.isEmpty ? red : (isSolved ? green : Lecture.ioDevices.accent)
         let heading: String
         let detail: String
         if let rejected {
@@ -475,7 +492,34 @@ struct IODevicesPractice: View {
         return "\(terms) = " + step.legs.map { String($0.distance) }.joined(separator: " + ") + " = \(step.distance)"
     }
 
+    private var snapshot: Attempt {
+        .disk(DiskAttempt(algorithm:algorithm,problem:problem,lecture:usesLecture,choices:choices,
+                          edits:history,checked:checkedSteps,deferred:deferFeedback))
+    }
+
+    private func record(_ mistake: String? = nil, assisted: Bool = false) {
+        log.save(attemptID,snapshot,solved:isSolved,progress:"\(choices.count) / \(requestCount) requests",
+                 mistake:mistake,assisted:assisted)
+    }
+
+    private func resume(_ request: RestoreRequest) {
+        guard case .disk(let a) = request.record.attempt else { return }
+        algorithm = a.algorithm
+        problem = a.problem
+        usesLecture = a.lecture
+        deferFeedback = a.deferred
+        reset()
+        if !request.retry {
+            attemptID = request.record.id
+            choices = a.choices
+            history = a.edits
+            checkedSteps = a.checked
+            selectedStep = errors.first
+        }
+    }
+
     private func choose(_ request: Int) {
+        defer { record(rejected == nil ? nil : message) }
         if let selectedStep, choices.indices.contains(selectedStep) {
             history.append(choices)
             let previous = choices[selectedStep]
@@ -508,6 +552,7 @@ struct IODevicesPractice: View {
     private func reveal() {
         guard selectedStep == nil,
               let next = DiskScheduler.allowed(algorithm, problem: problem, state: attempt.state).min() else { return }
+        defer { record(assisted:true) }
         history.append(choices)
         choices.append(next)
         rejected = nil
@@ -517,6 +562,7 @@ struct IODevicesPractice: View {
 
     private func undo() {
         guard let previous = history.popLast() else { return }
+        defer { record() }
         choices = previous
         checkedSteps = checkedSteps.filter { $0 < previous.count }
         selectedStep = nil
@@ -528,10 +574,12 @@ struct IODevicesPractice: View {
     private func check() {
         checkedSteps = Set(choices.indices)
         selectedStep = errors.first
+        record(errors.isEmpty ? nil : "Incorrect requests at steps " + errors.map { String($0+1) }.joined(separator:", "))
         hintVisible = false
     }
 
     private func reset() {
+        attemptID = UUID()
         choices = []
         history = []
         selectedStep = nil
@@ -566,7 +614,7 @@ private struct DiskPickerButton: ButtonStyle {
 }
 
 /// Draws the head path with track 0 at the top, as in the lecture's Figure 11.7.
-private struct DiskPathChart: View {
+struct DiskPathChart: View {
     let problem: DiskProblem
     let steps: [DiskStep]
     let slots: Int
@@ -628,7 +676,7 @@ private struct DiskPathChart: View {
                     path.move(to: CGPoint(x: left - 5, y: y(problem.requests[request])))
                     path.addLine(to: CGPoint(x: left + 5, y: y(problem.requests[request])))
                 }
-                context.stroke(tick, with: .color(blue), lineWidth: 2)
+                context.stroke(tick, with: .color(Lecture.ioDevices.accent), lineWidth: 2)
             }
 
             var slot = 0
@@ -647,8 +695,8 @@ private struct DiskPathChart: View {
             context.stroke(path, with: .color(ink.opacity(0.85)), lineWidth: 1.6)
 
             let head = Path(ellipseIn: CGRect(x: x(0) - 5, y: y(problem.start) - 5, width: 10, height: 10))
-            context.fill(head, with: .color(blue))
-            context.draw(Text("\(problem.start)").font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundStyle(blue),
+            context.fill(head, with: .color(Lecture.ioDevices.accent))
+            context.draw(Text("\(problem.start)").font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundStyle(Lecture.ioDevices.accent),
                          at: CGPoint(x: x(0) + 8, y: y(problem.start) - 10), anchor: .leading)
             for (center, track, wrong) in markers {
                 let circle = Path(ellipseIn: CGRect(x: center.x - 5, y: center.y - 5, width: 10, height: 10))
@@ -660,7 +708,7 @@ private struct DiskPathChart: View {
             }
             if !steps.isEmpty {
                 let current = Path(ellipseIn: CGRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12))
-                context.stroke(current, with: .color(blue), lineWidth: 2)
+                context.stroke(current, with: .color(Lecture.ioDevices.accent), lineWidth: 2)
             }
         }
     }
@@ -680,9 +728,9 @@ private struct DiskQuestionBrowser: View {
                     VStack(alignment: .leading, spacing: 7) {
                         HStack(spacing: 6) {
                             Text("Slide \(question.slide)")
-                                .mono(10).fontWeight(.semibold).foregroundStyle(blue)
+                                .mono(10).fontWeight(.semibold).foregroundStyle(Lecture.ioDevices.accent)
                                 .padding(.horizontal, 7).padding(.vertical, 4)
-                                .background(blue.opacity(0.08), in: Capsule())
+                                .background(Lecture.ioDevices.accent.opacity(0.08), in: Capsule())
                             Text("Results on slide \(question.resultSlide)").mono(10).foregroundStyle(muted)
                         }
                         Text(question.title).font(.system(size: 15, weight: .bold))

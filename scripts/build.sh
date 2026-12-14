@@ -11,7 +11,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 swiftc -swift-version 6 -O -target "$(uname -m)-apple-macosx14.0" \
     Sources/Scheduling.swift Sources/ProblemTable.swift Sources/PracticeProgress.swift \
     Sources/LectureQuestions.swift Sources/Deadlock.swift Sources/DiskScheduling.swift \
-    macos/DeadlockPractice.swift macos/IODevicesPractice.swift macos/PracticeApp.swift \
+    macos/PracticeLog.swift macos/Dashboard.swift macos/Presentation.swift macos/DeadlockPractice.swift macos/IODevicesPractice.swift macos/PracticeApp.swift \
     -o "$app/Contents/MacOS/OSPractice"
 
 iconset=".build/OSPractice.iconset"

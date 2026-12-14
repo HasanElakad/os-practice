@@ -1,6 +1,6 @@
 import Foundation
 
-enum DeadlockMode: String, CaseIterable, Identifiable {
+enum DeadlockMode: String, CaseIterable, Identifiable, Codable {
     case graph = "Resource-allocation graphs"
     case banker = "Banker’s algorithm"
     var id: Self { self }
@@ -9,7 +9,7 @@ enum DeadlockMode: String, CaseIterable, Identifiable {
     var negativeTitle: String { self == .banker ? "Unsafe" : "Deadlock" }
 }
 
-struct DeadlockProblem: Identifiable {
+struct DeadlockProblem: Identifiable, Equatable, Codable {
     let mode: DeadlockMode
     let title: String
     let slide: Int?
