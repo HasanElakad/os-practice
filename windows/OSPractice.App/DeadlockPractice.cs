@@ -10,6 +10,8 @@ namespace OSPractice.App;
 /// <summary>The Deadlock screen. Port of macos/DeadlockPractice.swift.</summary>
 public sealed class DeadlockPractice : PracticeScreen
 {
+    private readonly PracticeLog log;
+    private Guid attemptID = Guid.NewGuid();
     private DeadlockProblem problem = DeadlockProblem.LectureQuestions[1];
     private List<int> steps = [];
     private string[][] need = [];
@@ -22,7 +24,13 @@ public sealed class DeadlockPractice : PracticeScreen
     private int? blockedProcess;
     private bool shakeBlocked;
 
-    public DeadlockPractice() => Reset();
+    public DeadlockPractice(PracticeLog log)
+    {
+        this.log = log;
+        Reset();
+    }
+
+    public override Lecture Lecture => Lecture.Deadlock;
 
     private int[] Work => problem.Work(steps);
     private int? InvalidStep => problem.FirstInvalidStep(steps);
@@ -33,17 +41,54 @@ public sealed class DeadlockPractice : PracticeScreen
 
     public override void ShowLectureQuestions() => DeadlockQuestionBrowser.Show(Load);
 
+    public override Attempt Snapshot() => Attempt.ForResources(new ResourceAttempt(
+        problem,
+        [.. steps],
+        need.Select(row => row.ToArray()).ToArray(),
+        [.. checkedNeedRows],
+        verdict,
+        deferFeedback,
+        isChecked,
+        message));
+
+    private void Record(string? mistake = null, bool assisted = false) =>
+        log.Save(attemptID, Snapshot(), Complete, $"{steps.Count} / {problem.Allocation.Length} processes", mistake, assisted);
+
+    public override void Restore(PracticeRecord record, bool retry)
+    {
+        if (record.Attempt.Resources is not { } a) return;
+        problem = a.Problem;
+        deferFeedback = a.Deferred;
+        Reset();
+        if (!retry)
+        {
+            attemptID = record.Id;
+            steps = [.. a.Steps];
+            need = a.Need.Select(row => row.ToArray()).ToArray();
+            checkedNeedRows = [.. a.CheckedRows];
+            verdict = a.Verdict;
+            isChecked = a.Checked;
+            message = a.Message;
+        }
+        Render();
+    }
+
     protected override UIElement Build()
     {
-        var menu = MenuButton.Create(problem.Mode.Title(), DeadlockModeInfo.All.Select(mode => (mode.Title(), mode == problem.Mode, (Action)(() =>
+        var menu = MenuButton.Create("Change method", DeadlockModeInfo.All.Select(mode => (mode.Title(), mode == problem.Mode, (Action)(() =>
         {
             if (mode != problem.Mode && DeadlockProblem.LectureQuestions.FirstOrDefault(q => q.Mode == mode) is { } example) Load(example);
         })))).Named("Deadlock exercise type");
         var heading = H(0,
-            V(5, Text("Deadlock", 35, FontWeights.Bold),
+            V(5, Text(problem.Mode.Title(), 29, FontWeights.Bold),
                 Text(problem.Title + (problem.Slide is int s ? $" · Slide {s}" : ""), 14, color: Theme.Muted)),
             Spacer, menu);
-        return V(16, heading, ProblemPanel(), problem.Mode == DeadlockMode.Graph ? GraphPanel() : null, PracticePanel(), solution ? SolutionPanel() : null);
+        var metrics = MetricsBar.Create(
+            Lecture.Deadlock,
+            (Glyphs.Layers, "Work", Vector(Work)),
+            (Glyphs.CheckCircle, "Finished", $"{steps.Count} / {problem.Allocation.Length}"),
+            (Glyphs.Hourglass, "Remaining", $"{Remaining.Count}"));
+        return V(16, heading, metrics, ProblemPanel(), problem.Mode == DeadlockMode.Graph ? BuildResourceGraph(problem, steps) : null, PracticePanel(), solution ? SolutionPanel() : null);
     }
 
     private UIElement ProblemPanel()
@@ -99,7 +144,7 @@ public sealed class DeadlockPractice : PracticeScreen
 
         return Panel(V(12,
             H(8, Text("Problem table", 18, FontWeights.Bold), Spacer,
-                Primary("Random table", Glyphs.Shuffle, () => Load(DeadlockProblem.Random(problem.Mode))),
+                Primary("Random table", Glyphs.Shuffle, () => Load(DeadlockProblem.Random(problem.Mode)), accent: Theme.Purple),
                 Outline("Edit table", Glyphs.Pencil, () => DeadlockTableEditor.Show(problem, Load))),
             Text(banker
                 ? "Calculate Need as Max − Allocation. Then choose which processes can finish with the available resources."
@@ -108,7 +153,7 @@ public sealed class DeadlockPractice : PracticeScreen
                 Outline("Check all Need values", null, () => { CheckNeedRows(problem.Processes); Render(); }),
                 Outline("Fill all Need values", null, () => { FillNeedRows(problem.Processes); Render(); }, tip: "Replace all Need entries with Max minus Allocation.")) : null,
             grid,
-            Mono($"Available  {Vector(problem.Available)}", color: Theme.Blue)));
+            Mono($"Available  {Vector(problem.Available)}", color: Theme.Purple)));
     }
 
     private static UIElement ResourceValues(int[] values, bool finished)
@@ -135,7 +180,12 @@ public sealed class DeadlockPractice : PracticeScreen
 
     private bool NeedRowCorrect(int process) => problem.Resources.All(r => NeedValue(process, r) == problem.Required[process][r]);
 
-    private void CheckNeedRows(IEnumerable<int> processes) => checkedNeedRows.UnionWith(processes);
+    private void CheckNeedRows(IEnumerable<int> processes)
+    {
+        var list = processes.ToList();
+        checkedNeedRows.UnionWith(list);
+        Record(list.All(NeedRowCorrect) ? null : "Incorrect Need values.");
+    }
 
     private void FillNeedRows(IEnumerable<int> processes)
     {
@@ -147,6 +197,7 @@ public sealed class DeadlockPractice : PracticeScreen
         }
         isChecked = false;
         message = "";
+        Record(assisted: true);
     }
 
     private UIElement NeedField(int process, int resource)
@@ -158,6 +209,7 @@ public sealed class DeadlockPractice : PracticeScreen
             checkedNeedRows.Remove(process);
             isChecked = false;
             message = "";
+            Record();
             Render();
         }, $"{problem.Process(process)} need for {problem.Resource(resource)}{(invalid ? ", incorrect or blank" : "")}", 38, center: true);
         if (invalid)
@@ -168,23 +220,23 @@ public sealed class DeadlockPractice : PracticeScreen
         return box;
     }
 
-    private UIElement GraphPanel()
+    public static UIElement BuildResourceGraph(DeadlockProblem problem, IReadOnlyList<int> steps)
     {
         var finished = steps.ToHashSet();
-        var work = Work;
-        var surface = new DrawingSurface((context, size) => DrawGraph(context, size, finished, work)) { Height = 165 };
+        var work = problem.Work(steps);
+        DrawingSurface? surface = null;
+        surface = new DrawingSurface((context, size) => DrawGraph(problem, context, size, finished, work, surface!.Dip)) { Height = 165 };
         var holder = new Border { Child = surface, Background = Theme.Brush(Theme.Paper), CornerRadius = new CornerRadius(10) }
             .Named("Resource graph. Allocation and request amounts are also listed in the problem table.");
         return Panel(V(9,
             Text("Resource-allocation graph", 18, FontWeights.Bold),
-            H(18, H(4, Glyph(Glyphs.ArrowUp, 11, Theme.Blue), Text("Allocated to process", 11, color: Theme.Blue)),
+            H(18, H(4, Glyph(Glyphs.ArrowUp, 11, Theme.Purple), Text("Allocated to process", 11, color: Theme.Purple)),
                 H(4, Glyph(Glyphs.ArrowDown, 11, Theme.Red), Text("Requested by process", 11, color: Theme.Red))),
             holder));
     }
 
-    private void DrawGraph(DrawingContext context, Size size, HashSet<int> finished, int[] work)
+    private static void DrawGraph(DeadlockProblem problem, DrawingContext context, Size size, HashSet<int> finished, int[] work, double dip)
     {
-        var dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var processCount = problem.Allocation.Length;
         var resourceCount = problem.Available.Length;
         Point Position(int index, int count, double y) => new(size.Width * (index + 0.5) / count, y);
@@ -199,7 +251,7 @@ public sealed class DeadlockPractice : PracticeScreen
                 var end = new Point(bottom.X, bottom.Y - 17);
                 var held = problem.Allocation[process][resource];
                 var requested = problem.Demand[process][resource];
-                if (held > 0) DrawEdge(context, end, start, -5, Theme.Blue, held, dip);
+                if (held > 0) DrawEdge(context, end, start, -5, Theme.Purple, held, dip);
                 if (requested > 0) DrawEdge(context, start, end, 5, Theme.Red, requested, dip);
             }
         }
@@ -242,15 +294,15 @@ public sealed class DeadlockPractice : PracticeScreen
     private UIElement PracticePanel()
     {
         var work = Work;
-        var workChips = problem.Resources.Select(r => (UIElement)Box(Mono($"{problem.Resource(r)}  {work[r]}", color: Theme.Blue),
-            Theme.Blue, 0.08, 5, new Thickness(7, 4, 7, 4)));
+        var workChips = problem.Resources.Select(r => (UIElement)Box(Mono($"{problem.Resource(r)}  {work[r]}", color: Theme.Purple),
+            Theme.Purple, 0.08, 5, new Thickness(7, 4, 7, 4)));
         var chain = new List<UIElement>();
         if (steps.Count == 0) chain.Add(Text("No processes finished yet", 12, color: Theme.Muted));
         for (var index = 0; index < steps.Count; index++)
         {
             var invalid = isChecked && InvalidStep == index;
             if (index != 0) chain.Add(Glyph(Glyphs.Arrow, 10, Theme.Muted));
-            var tone = invalid ? Theme.Red : Theme.Blue;
+            var tone = invalid ? Theme.Red : Theme.Purple;
             chain.Add(Box(Mono(problem.Process(steps[index]), color: tone), tone, 0.10, 6, new Thickness(10, 7, 10, 7))
                 .Named(invalid ? $"{problem.Process(steps[index])}, incorrect step" : problem.Process(steps[index])));
         }
@@ -274,8 +326,8 @@ public sealed class DeadlockPractice : PracticeScreen
 
         var items = new List<UIElement?>
         {
-            H(0, V(5, Text("Work through the exercise", 18, FontWeights.Bold), H(6, Mono("Work", color: Theme.Blue), workChips)), Spacer,
-                Outline(solution ? "Hide final answer" : "Show final answer", null, () => { solution = !solution; Render(); })),
+            H(0, V(5, Text("Work through the exercise", 18, FontWeights.Bold), H(6, Mono("Work", color: Theme.Purple), workChips)), Spacer,
+                Outline(solution ? "Hide final answer" : "Show final answer", null, () => { solution = !solution; if (solution) Record(assisted: true); Render(); })),
             H(7, chain).With(g => g.MinHeight = 28),
             steps.Count > 0 ? Text($"{problem.Process(steps[^1])} returned {Vector(problem.Allocation[steps[^1]])} to Work.", 12, color: Theme.Muted) : null,
             Divider(),
@@ -289,7 +341,7 @@ public sealed class DeadlockPractice : PracticeScreen
                 Outline("Reset", null, () => { Reset(); Render(); }),
                 !deferFeedback
                     ? Outline("Reveal next step", null, Reveal, verdict is null)
-                    : Primary("Check answer", null, () => { CheckAnswer(); Render(); }, verdict is not null)),
+                    : Primary("Check answer", null, () => { CheckAnswer(); Render(); }, verdict is not null, accent: Theme.Purple)),
         };
         if (verdict is not null && !isChecked)
             items.Add(Text($"Selected: {(verdict == true ? problem.Mode.PositiveTitle() : problem.Mode.NegativeTitle())}. Check your answer when ready.", 13, color: Theme.Muted));
@@ -350,6 +402,7 @@ public sealed class DeadlockPractice : PracticeScreen
             isChecked = false;
             message = "";
         }
+        Record(message.Length == 0 ? null : message);
         Render();
     }
 
@@ -358,13 +411,14 @@ public sealed class DeadlockPractice : PracticeScreen
         if (verdict is not null) return;
         if (!deferFeedback)
         {
-            if (!NeedCorrect) { isChecked = true; message = "Check the Need cells highlighted in red."; Render(); return; }
-            if (CanContinue) { message = "At least one more process can finish. Continue the exercise before deciding."; Render(); return; }
-            if (answer != problem.Positive) { message = "Try the other conclusion. Use the processes that can and cannot finish as evidence."; Render(); return; }
+            if (!NeedCorrect) { isChecked = true; message = "Check the Need cells highlighted in red."; Record(message); Render(); return; }
+            if (CanContinue) { message = "At least one more process can finish. Continue the exercise before deciding."; Record(message); Render(); return; }
+            if (answer != problem.Positive) { message = "Try the other conclusion. Use the processes that can and cannot finish as evidence."; Record(message); Render(); return; }
         }
         verdict = answer;
         message = "";
         if (!deferFeedback) CheckAnswer();
+        else Record();
         Render();
     }
 
@@ -377,13 +431,14 @@ public sealed class DeadlockPractice : PracticeScreen
         else if (CanContinue) message = "The conclusion came too early. At least one more process can still finish.";
         else if (verdict != problem.Positive) message = "The conclusion is incorrect. Undo it and review which processes remain.";
         else message = "Correct. Your process choices and conclusion are valid.";
+        Record(Complete ? null : message);
     }
 
     private void Reveal()
     {
         if (!NeedCorrect) { FillNeedRows(problem.Processes); Render(); }
-        else if (Remaining.FirstOrDefault(p => problem.CanFinish(p, steps), -1) is var next and >= 0) Finish(next);
-        else Classify(problem.Positive);
+        else if (Remaining.FirstOrDefault(p => problem.CanFinish(p, steps), -1) is var next and >= 0) { Finish(next); Record(assisted: true); }
+        else { Classify(problem.Positive); Record(assisted: true); }
     }
 
     private void Undo()
@@ -393,6 +448,7 @@ public sealed class DeadlockPractice : PracticeScreen
         blockedProcess = null;
         isChecked = false;
         message = "";
+        Record();
         Render();
     }
 
@@ -441,6 +497,7 @@ public sealed class DeadlockPractice : PracticeScreen
 
     private void Reset()
     {
+        attemptID = Guid.NewGuid();
         steps = [];
         need = problem.Processes.Select(_ => problem.Resources.Select(_ => "").ToArray()).ToArray();
         checkedNeedRows = [];
@@ -461,9 +518,9 @@ public static class DeadlockQuestionBrowser
         var grid = new UniformGrid2(2, 10);
         foreach (var question in DeadlockProblem.LectureQuestions)
         {
-            var practice = Primary("Practice question", null, () => { window!.Close(); onSelect(question); }, automation: $"Practice {question.Title}");
+            var practice = Primary("Practice question", null, () => { window!.Close(); onSelect(question); }, automation: $"Practice {question.Title}", accent: Theme.Purple);
             grid.Add(Panel(V(7,
-                Mono($"Slide {question.Slide ?? 0}", 11, color: Theme.Blue),
+                Mono($"Slide {question.Slide ?? 0}", 11, color: Theme.Purple),
                 Text(question.Title, 15, FontWeights.Bold),
                 Text(question.Mode.Title(), 12, color: Theme.Muted),
                 practice.Margin(0, 3, 0, 0))).With(p => p.MinHeight = 103));
@@ -577,7 +634,7 @@ public static class DeadlockTableEditor
                     : "Enter whole numbers from 0 to 99. Each process’s Allocation plus Request must fit the total resources.", 12, color: Theme.Red, wrap: true) : null,
                 Divider(),
                 H(8, Spacer, Outline("Cancel", null, () => window!.Close()),
-                    Primary("Use this table", null, () => { if (Parsed() is { } p) { window!.Close(); onSave(p); } }, parsed is not null)));
+                    Primary("Use this table", null, () => { if (Parsed() is { } p) { window!.Close(); onSave(p); } }, parsed is not null, accent: Theme.Purple)));
         });
         sheet.Padding = new Thickness(24);
         sheet.Render();

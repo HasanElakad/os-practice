@@ -11,7 +11,13 @@ namespace OSPractice.App;
 /// <summary>The CPU Scheduling screen. Port of PracticeView in macos/PracticeApp.swift.</summary>
 public sealed class SchedulingPractice : PracticeScreen
 {
+    private readonly PracticeLog log;
+    private Guid attemptID = Guid.NewGuid();
     private Algorithm algorithm = Algorithm.Rr;
+
+    public SchedulingPractice(PracticeLog log) => this.log = log;
+
+    public override Lecture Lecture => Lecture.Scheduling;
     private Exercise exercise = Exercise.Example(Algorithm.Rr);
     private HashSet<InputColumn> columns = [InputColumn.Queue];
     private bool usesExample = true;
@@ -61,6 +67,42 @@ public sealed class SchedulingPractice : PracticeScreen
 
     public override void ShowLectureQuestions() => LectureQuestionBrowser.Show(LoadLectureQuestion);
 
+    public override Attempt Snapshot() => Attempt.ForCpu(new CpuAttempt(
+        algorithm,
+        exercise,
+        [.. columns],
+        [.. ConfiguredPolicies],
+        usesExample,
+        new Dictionary<string, int>(answers),
+        new Dictionary<string, int>(checkedAnswers),
+        history.Select(h => new CpuPlacement(h.Step, h.Previous)).ToList(),
+        deferFeedback));
+
+    private void Record(string? mistake = null) =>
+        log.Save(attemptID, Snapshot(), IsSolved, $"{answers.Count} / {Steps.Count} blocks", mistake, solutionVisible);
+
+    public override void Restore(PracticeRecord record, bool retry)
+    {
+        if (record.Attempt.Cpu is not { } a) return;
+        algorithm = a.Algorithm;
+        exercise = a.Exercise;
+        usesExample = a.Example;
+        columns = [.. a.Columns];
+        if (algorithm.IsFeedback()) feedbackPolicies = [.. a.Policies];
+        if (algorithm.IsStaticQueue()) staticPolicies = [.. a.Policies];
+        deferFeedback = a.Deferred;
+        RebuildSchedule();
+        if (!retry)
+        {
+            attemptID = record.Id;
+            answers = new Dictionary<string, int>(a.Answers);
+            checkedAnswers = new Dictionary<string, int>(a.Checked);
+            history = a.Edits.Select(e => (e.Step, e.Previous)).ToList();
+            selectedStep = Errors.FirstOrDefault()?.Id;
+            Render();
+        }
+    }
+
     protected override UIElement Build()
     {
         var progress = Progress;
@@ -69,19 +111,25 @@ public sealed class SchedulingPractice : PracticeScreen
             algorithm.HasConfigurableQueues() ? new UIElement[] { Divider(), QueueControls() } : null,
             Divider(),
             ProcessTable(progress)));
-        return V(16, Heading(), tablePanel, Timeline(progress), solutionVisible || IsSolved ? Results() : null);
+        var bursts = progress.Bursts.Select(b => b.Count > 0 ? b[^1] : 0).ToList();
+        var metrics = MetricsBar.Create(
+            Lecture.Scheduling,
+            (Glyphs.Clock, "Current time", $"{(solutionVisible ? simulation.End : NextStep?.Start ?? simulation.End)} ms"),
+            (Glyphs.CheckCircle, "Finished", $"{(solutionVisible ? Jobs.Length : bursts.Count(b => b <= 0))} / {Jobs.Length}"),
+            (Glyphs.Hourglass, "Burst remaining", $"{(solutionVisible ? 0 : bursts.Sum(b => Math.Max(0, b)))} ms"));
+        return V(16, Heading(), metrics, tablePanel, Timeline(progress), solutionVisible || IsSolved ? Results() : null);
     }
 
     private UIElement Heading()
     {
-        var menu = MenuButton.Create(algorithm.Title(), AlgorithmInfo.All.Select(mode => (mode.Title(), mode == algorithm, (Action)(() =>
+        var menu = MenuButton.Create("Change method", AlgorithmInfo.All.Select(mode => (mode.Title(), mode == algorithm, (Action)(() =>
         {
             algorithm = mode;
             if (usesExample) LoadExample(); else RebuildSchedule();
         }))), tip: "Choose a scheduling algorithm");
         var rule = (ShowsPriority ? "Within each ready queue, lower priority numbers go first. Use the scheduling rule for equal priorities. " : "") + algorithm.Rule();
         return V(10,
-            H(14, V(5, Text("CPU Scheduling", 35, FontWeights.Bold), Text(exercise.Title, 14, color: Theme.Muted)), Spacer, menu),
+            H(14, V(5, Text(algorithm.Title(), 29, FontWeights.Bold), Text(exercise.Title, 14, color: Theme.Muted)), Spacer, menu),
             Text(rule, 13, color: Theme.Muted, wrap: true));
     }
 
@@ -214,6 +262,7 @@ public sealed class SchedulingPractice : PracticeScreen
             Outline(solutionVisible ? "Back to practice" : "Show final answer", solutionVisible ? Glyphs.Back : Glyphs.Eye, () =>
             {
                 solutionVisible = !solutionVisible;
+                if (solutionVisible) Record();
                 scrollToStart = solutionVisible;
                 Render();
             }));
@@ -508,6 +557,7 @@ public sealed class SchedulingPractice : PracticeScreen
         if (NextStep is not { } step) return;
         if (!deferFeedback && process != Encode(step.Process))
         {
+            Record($"At {step.Start} ms, {ProcessName(process)} was incorrect.");
             rejected = process;
             Render();
             return;
@@ -524,6 +574,7 @@ public sealed class SchedulingPractice : PracticeScreen
         checkedAnswers.Remove(step);
         selectedStep = null;
         hintVisible = false;
+        Record();
     }
 
     private void Undo()
@@ -536,12 +587,14 @@ public sealed class SchedulingPractice : PracticeScreen
         selectedStep = deferFeedback ? change.Step : null;
         rejected = null;
         hintVisible = false;
+        Record();
         Render();
     }
 
     private void CheckAnswer()
     {
         checkedAnswers = new Dictionary<string, int>(answers);
+        Record(Errors.Count == 0 ? null : "Incorrect blocks at " + string.Join(", ", Errors.Select(e => $"{e.Start} ms")));
         selectedStep = Errors.FirstOrDefault()?.Id ?? Steps.FirstOrDefault(s => !answers.ContainsKey(s.Id))?.Id;
         hintVisible = false;
         Render();
@@ -549,6 +602,7 @@ public sealed class SchedulingPractice : PracticeScreen
 
     private void ClearAnswers()
     {
+        attemptID = Guid.NewGuid();
         answers = [];
         checkedAnswers = [];
         history = [];

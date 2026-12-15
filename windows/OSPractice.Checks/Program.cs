@@ -206,12 +206,54 @@ foreach (var item in diskCases)
         }
 }
 
+// Port of Tests/PracticeLogChecks.swift.
+{
+    var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+    try
+    {
+        var path = Path.Combine(folder, "practice.json");
+        var log = new PracticeLog(path);
+        var cpu = new CpuAttempt(
+            Algorithm.Feedback, Exercise.Example(Algorithm.Feedback),
+            [InputColumn.Arrival, InputColumn.Priority],
+            [QueuePolicy.RoundRobin(2), QueuePolicy.RoundRobin(4), QueuePolicy.Fcfs],
+            false, new Dictionary<string, int> { ["0-0"] = 0 }, new Dictionary<string, int>(),
+            [new CpuPlacement("0-0", null)], true);
+        var banker = DeadlockProblem.LectureQuestions[3];
+        var resource = new ResourceAttempt(
+            banker, [], banker.Required.Select(r => r.Select(v => v.ToString()).ToArray()).ToArray(),
+            [0], null, false, false, "");
+        var disk = new DiskAttempt(
+            DiskAlgorithm.Fifo, DiskLectureQuestion.All[0].Problem, true,
+            [0], [[]], [], false);
+        var id = Guid.NewGuid();
+        log.Save(id, Attempt.ForCpu(cpu), solved: false, progress: "0", mistake: "Wrong process");
+        log.Save(id, Attempt.ForCpu(cpu), solved: false, progress: "1");
+        log.Save(Guid.NewGuid(), Attempt.ForResources(resource), solved: false, progress: "Need", assisted: true);
+        log.Save(Guid.NewGuid(), Attempt.ForDisk(disk), solved: false, progress: "1");
+
+        var reopened = new PracticeLog(path);
+        Check(!log.SaveFailed && reopened.Records.Count == log.Records.Count, "PracticeLog: save and reopen count");
+        Check(reopened.Records.Count == 3 && reopened.Records[^1].Mistakes.SequenceEqual(["Wrong process"]), "PracticeLog: mistakes preserved");
+        Check(reopened.Records[1].Assisted, "PracticeLog: assisted flag preserved");
+        var savedCpu = reopened.Records[2].Attempt.Cpu;
+        Check(savedCpu is not null && savedCpu.Simulation.Segments.Select(seg => seg.Id).SequenceEqual(cpu.Simulation.Segments.Select(seg => seg.Id)),
+            "PracticeLog: resumed CPU simulation matches");
+        reopened.Remove(id);
+        Check(new PracticeLog(path).Records.Count == 2, "PracticeLog: remove persists");
+    }
+    finally
+    {
+        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+    }
+}
+
 if (failures.Count > 0)
 {
     foreach (var failure in failures) Console.Error.WriteLine($"FAILED: {failure}");
     return 1;
 }
-Console.WriteLine($"Scheduling ({schedulingCases.Count} shared cases), deadlock ({deadlockCases.Count}), and disk scheduling ({diskCases.Count}) checks passed, plus the Swift regression checks.");
+Console.WriteLine($"Scheduling ({schedulingCases.Count} shared cases), deadlock ({deadlockCases.Count}), disk scheduling ({diskCases.Count}), and practice history checks passed, plus the Swift regression checks.");
 return 0;
 
 static string FindShared()

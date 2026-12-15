@@ -5,11 +5,13 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
+using OSPractice.Core;
 
 namespace OSPractice.App;
 
-/// <summary>Colors and fonts from macos/PracticeApp.swift.</summary>
+/// <summary>Colors and fonts from macos/PracticeApp.swift and macos/Dashboard.swift.</summary>
 public static class Theme
 {
     public static readonly Color Ink = Rgb(0.08, 0.13, 0.23);
@@ -17,9 +19,15 @@ public static class Theme
     public static readonly Color LineColor = Rgb(0.87, 0.90, 0.94);
     public static readonly Color Paper = Rgb(0.95, 0.96, 0.98);
     public static readonly Color Blue = Rgb(0.15, 0.31, 0.83);
+    public static readonly Color Purple = Rgb(0.45, 0.22, 0.78);
+    public static readonly Color Teal = Rgb(0.0, 0.47, 0.43);
+    public static readonly Color Cyan = Rgb(0.20, 0.78, 0.96);
+    public static readonly Color Indigo = Rgb(0.35, 0.34, 0.84);
     public static readonly Color Red = Rgb(0.70, 0.12, 0.20);
     public static readonly Color Green = Rgb(0.08, 0.42, 0.30);
-    public static readonly Color SidebarSelection = Rgb(0.21, 0.33, 0.62);
+    public static readonly Color SidebarTop = Rgb(0.085, 0.15, 0.29);
+    public static readonly Color HeroLeft = Rgb(0.08, 0.16, 0.39);
+    public static readonly Color ChipDepth = Rgb(0.10, 0.18, 0.63);
     public static readonly Color[] ProcessColors =
     [
         Rgb(0.14, 0.29, 0.73), Rgb(0.05, 0.44, 0.39), Rgb(0.48, 0.23, 0.71), Rgb(0.59, 0.33, 0.06),
@@ -42,34 +50,65 @@ public static class Theme
     public static Color Tint(int process) => process < 0 ? Muted : ProcessColors[process % ProcessColors.Length];
 }
 
-/// <summary>Segoe Fluent Icons glyphs standing in for the SF Symbols used on macOS.</summary>
+public static class LectureUi
+{
+    public static Color Accent(this Lecture lecture) => lecture switch
+    {
+        Lecture.Scheduling => Theme.Blue,
+        Lecture.Deadlock => Theme.Purple,
+        _ => Theme.Teal,
+    };
+
+    public static string Glyph(this Lecture lecture) => lecture switch
+    {
+        Lecture.Scheduling => Glyphs.Chart,
+        Lecture.Deadlock => Glyphs.Lock,
+        _ => Glyphs.Drive,
+    };
+}
+
+/// <summary>Segoe Fluent Icons / Segoe MDL2 Assets glyphs standing in for the SF Symbols used on macOS.</summary>
 public static class Glyphs
 {
-    public const string Shuffle = "";
-    public const string Pencil = "";
-    public const string Sliders = "";
-    public const string Undo = "";
-    public const string Reset = "";
-    public const string Lightbulb = "";
-    public const string Eye = "";
-    public const string Back = "";
-    public const string CheckCircle = "";
-    public const string Check = "";
-    public const string Error = "";
-    public const string Cross = "";
-    public const string Plus = "";
-    public const string Minus = "";
-    public const string ChevronLeft = "";
-    public const string ChevronRight = "";
-    public const string Info = "";
-    public const string Cards = "";
-    public const string Chart = "";
-    public const string Lock = "";
-    public const string Drive = "";
-    public const string Forward = "";
-    public const string Arrow = "";
-    public const string ArrowUp = "";
-    public const string ArrowDown = "";
+    public const string Shuffle = "\uE8B1";
+    public const string Pencil = "\uE70F";
+    public const string Sliders = "\uE9E9";
+    public const string Undo = "\uE7A7";
+    public const string Reset = "\uE72C";
+    public const string Lightbulb = "\uEA80";
+    public const string Eye = "\uE7B3";
+    public const string Back = "\uE72B";
+    public const string CheckCircle = "\uE930";
+    public const string Check = "\uE73E";
+    public const string Error = "\uE783";
+    public const string Cross = "\uEA39";
+    public const string Plus = "\uE710";
+    public const string Minus = "\uE738";
+    public const string ChevronLeft = "\uE76B";
+    public const string ChevronRight = "\uE76C";
+    public const string Info = "\uE946";
+    public const string Cards = "\uE8FD";
+    public const string Chart = "\uE9D2";
+    public const string Lock = "\uE72E";
+    public const string Drive = "\uEDA2";
+    public const string Forward = "\uE893";
+    public const string Arrow = "\uE72A";
+    public const string ArrowLeft = "\uE72B";
+    public const string ArrowUp = "\uE74A";
+    public const string ArrowDown = "\uE74B";
+    public const string Home = "\uE80F";
+    public const string History = "\uE81C";
+    public const string Play = "\uE768";
+    public const string Present = "\uE786";
+    public const string Clock = "\uE823";
+    public const string Hourglass = "\uE916";
+    public const string Layers = "\uE81E";
+    public const string Scope = "\uE81D";
+    public const string LeftRight = "\uE8AB";
+    public const string Tray = "\uE7B8";
+    public const string ListBullet = "\uE8FD";
+    public const string Trash = "\uE74D";
+    public const string Warning = "\uE7BA";
 }
 
 /// <summary>Small builders that keep the WPF screens close to the SwiftUI layout code.</summary>
@@ -110,7 +149,7 @@ public static class Ui
     }
 
     /// <summary>panel() in macos/PracticeApp.swift.</summary>
-    public static Border Panel(UIElement child, double padding = 20) => new()
+    public static Border Panel(UIElement child, double padding = 17) => new()
     {
         Child = child,
         Padding = new Thickness(padding),
@@ -118,6 +157,7 @@ public static class Ui
         BorderBrush = Theme.Brush(Theme.LineColor),
         BorderThickness = new Thickness(1),
         CornerRadius = new CornerRadius(16),
+        Effect = new DropShadowEffect { Color = Theme.Ink, Opacity = 0.035, BlurRadius = 8, ShadowDepth = 3, Direction = 270 },
     };
 
     public static Border Box(UIElement? child, Color background, double opacity = 1, double radius = 8, Thickness? padding = null) => new()
@@ -144,8 +184,12 @@ public static class Ui
         return row;
     }
 
-    public static Button Primary(string text, string? glyph, Action onClick, bool enabled = true, string? tip = null, string? automation = null) =>
-        MakeButton("PrimaryButton", text, glyph, onClick, enabled, tip, automation);
+    public static Button Primary(string text, string? glyph, Action onClick, bool enabled = true, string? tip = null, string? automation = null, Color? accent = null)
+    {
+        var button = MakeButton("PrimaryButton", text, glyph, onClick, enabled, tip, automation);
+        if (accent is Color c) button.Background = Theme.Brush(c);
+        return button;
+    }
 
     public static Button Outline(string text, string? glyph, Action onClick, bool enabled = true, string? tip = null, string? automation = null) =>
         MakeButton("OutlineButton", text, glyph, onClick, enabled, tip, automation);
@@ -389,11 +433,14 @@ public abstract class RebuildingControl : ContentControl
     }
 }
 
-/// <summary>A lecture screen with its own Lecture questions button in the top bar.</summary>
+/// <summary>A lecture screen with its own Lecture questions button, saved-attempt snapshot, and restore support.</summary>
 public abstract class PracticeScreen : RebuildingControl
 {
+    public abstract Lecture Lecture { get; }
     public virtual string LectureQuestionsTitle => "Lecture questions";
     public abstract void ShowLectureQuestions();
+    public abstract Attempt Snapshot();
+    public abstract void Restore(PracticeRecord record, bool retry);
 }
 
 /// <summary>Sheet content that rebuilds from its own state.</summary>
@@ -428,7 +475,7 @@ public static class MenuButton
 {
     public static Button Create(string title, IEnumerable<(string Title, bool Selected, Action Select)> items, bool enabled = true, string? tip = null)
     {
-        var content = Ui.H(6, Ui.Glyph(Glyphs.Sliders, 12), Ui.Text(title, 13, FontWeights.SemiBold), Ui.Glyph("", 9, Theme.Muted));
+        var content = Ui.H(6, Ui.Glyph(Glyphs.Sliders, 12), Ui.Text(title, 13, FontWeights.SemiBold), Ui.Glyph("\uE70D", 9, Theme.Muted));
         var button = new Button { Style = Ui.Style("OutlineButton"), Content = content, IsEnabled = enabled };
         if (tip is not null) button.ToolTip = tip;
         System.Windows.Automation.AutomationProperties.SetName(button, title);

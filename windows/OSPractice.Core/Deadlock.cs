@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OSPractice.Core;
 
 /// <summary>Port of Sources/Deadlock.swift.</summary>
@@ -25,18 +27,18 @@ public sealed class DeadlockProblem
     public int[] Available { get; }
     public int[][] Allocation { get; }
     public int[][] Demand { get; }
-    public string Id => $"{Mode.Title()}-{Title}";
-    public IEnumerable<int> Processes => Enumerable.Range(0, Allocation.Length);
-    public IEnumerable<int> Resources => Enumerable.Range(0, Available.Length);
+    [JsonIgnore] public string Id => $"{Mode.Title()}-{Title}";
+    [JsonIgnore] public IEnumerable<int> Processes => Enumerable.Range(0, Allocation.Length);
+    [JsonIgnore] public IEnumerable<int> Resources => Enumerable.Range(0, Available.Length);
 
-    public int[][] Required => Mode == DeadlockMode.Banker
+    [JsonIgnore] public int[][] Required => Mode == DeadlockMode.Banker
         ? Demand.Zip(Allocation, (d, a) => d.Zip(a, (x, y) => x - y).ToArray()).ToArray()
         : Demand;
 
     public string Process(int index) => $"P{(Mode == DeadlockMode.Banker ? index : index + 1)}";
     public string Resource(int index) => Mode == DeadlockMode.Banker ? new[] { "A", "B", "C", "D" }[index] : $"R{index + 1}";
 
-    public bool IsValid
+    [JsonIgnore] public bool IsValid
     {
         get
         {
@@ -73,7 +75,7 @@ public sealed class DeadlockProblem
     public List<int> Unresolved(IReadOnlyList<int> steps) =>
         Processes.Where(p => !steps.Contains(p) && (Mode == DeadlockMode.Banker || Allocation[p].Any(v => v > 0))).ToList();
 
-    public bool Positive => Unresolved(FinishOrder()).Count == 0;
+    [JsonIgnore] public bool Positive => Unresolved(FinishOrder()).Count == 0;
 
     public int? FirstInvalidStep(IReadOnlyList<int> steps)
     {
