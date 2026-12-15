@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OSPractice.Core;
 
 /// <summary>Disk scheduling for the I/O Devices module. Mirrors Sources/DiskScheduling.swift and shared/io-devices.</summary>
@@ -49,7 +51,7 @@ public sealed record DiskProblem(string Title, int Start, int MaxTrack, IReadOnl
     public const int RequestLimit = 16;
     public const int MaximumTrackLimit = 999;
 
-    public bool IsValid =>
+    [JsonIgnore] public bool IsValid =>
         MaxTrack is >= 1 and <= MaximumTrackLimit
         && Start >= 0 && Start <= MaxTrack
         && Requests.Count is >= 1 and <= RequestLimit

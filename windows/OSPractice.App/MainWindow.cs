@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using OSPractice.Core;
 
 namespace OSPractice.App;
 
@@ -16,31 +18,41 @@ public static class Program
         {
             Source = new Uri("pack://application:,,,/OSPractice;component/Theme.xaml"),
         });
-        var window = new MainWindow();
-        // OSPractice.exe --screenshots <folder> renders each lecture screen to PNG and exits (smoke test and PR screenshots).
-        if (args.Length == 2 && args[0] == "--screenshots")
+        var smokeMode = args.Length == 2 && args[0] == "--screenshots";
+        var logPath = smokeMode ? Path.Combine(args[1], "smoke-history.json") : null;
+        var window = new MainWindow(new PracticeLog(logPath));
+        // OSPractice.exe --screenshots <folder> renders each screen to PNG and exits (smoke test and PR screenshots).
+        if (smokeMode)
             window.ContentRendered += (_, _) => window.CaptureScreens(args[1]);
         app.Run(window);
     }
 }
 
-/// <summary>The sidebar, top bar, and lecture area from PracticeView in macos/PracticeApp.swift.</summary>
+/// <summary>The sidebar, top bar, bottom bar, dashboard, and lecture area from PracticeView in macos/PracticeApp.swift.</summary>
 public sealed class MainWindow : Window
 {
-    private sealed record Lecture(string Name, string Glyph);
+    private enum Page { Home, History, Practice }
 
-    private static readonly Lecture Scheduling = new("CPU Scheduling", Glyphs.Chart);
-    private static readonly Lecture Deadlock = new("Deadlock", Glyphs.Lock);
-    private static readonly Lecture IoDevices = new("I/O Devices", Glyphs.Drive);
-    private static readonly Lecture[] All = [Scheduling, Deadlock, IoDevices];
-
+    private readonly PracticeLog log;
     private readonly Dictionary<Lecture, (ScrollViewer Scroll, PracticeScreen Screen)> screens = [];
-    private readonly StackPanel lectureButtons = new();
+    private readonly ScrollViewer dashboardScroll;
+    private readonly StackPanel navItems = new();
     private readonly Grid topBar = new();
-    private Lecture lecture = Scheduling;
+    private readonly Border bottomBar;
+    private readonly Grid bottomBarContent = new();
+    private Page page = Page.Home;
+    private Lecture lecture = Lecture.Scheduling;
+    private DashboardView? activeDashboard;
 
-    public MainWindow()
+    public MainWindow(PracticeLog? practiceLog = null)
     {
+        log = practiceLog ?? new PracticeLog();
+        log.Changed += () =>
+        {
+            if (page != Page.Practice) activeDashboard?.Render();
+            else RenderBottomBar();
+        };
+
         Title = "OS Practice";
         Width = 1240;
         Height = 880;
@@ -53,27 +65,49 @@ public sealed class MainWindow : Window
         UseLayoutRounding = true;
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
-        screens[Scheduling] = Wrap(new SchedulingPractice());
-        screens[Deadlock] = Wrap(new DeadlockPractice());
-        screens[IoDevices] = Wrap(new IODevicesPractice());
+        screens[Lecture.Scheduling] = Wrap(new SchedulingPractice(log));
+        screens[Lecture.Deadlock] = Wrap(new DeadlockPractice(log));
+        screens[Lecture.IoDevices] = Wrap(new IODevicesPractice(log));
 
-        var lectureArea = new Grid { Background = Theme.Brush(Theme.Paper) };
-        foreach (var (scroll, _) in screens.Values) lectureArea.Children.Add(scroll);
+        dashboardScroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+        };
 
-        var main = new Grid();
-        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(59) });
-        main.RowDefinitions.Add(new RowDefinition());
+        var contentArea = new Grid { Background = Theme.Brush(Theme.Paper) };
+        foreach (var (scroll, _) in screens.Values) contentArea.Children.Add(scroll);
+        contentArea.Children.Add(dashboardScroll);
+
         var top = new Border
         {
             Child = topBar,
             Background = Brushes.White,
             BorderBrush = Theme.Brush(Theme.LineColor),
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(30, 0, 30, 0),
+            Padding = new Thickness(28, 0, 28, 0),
         };
+
+        bottomBar = new Border
+        {
+            Child = bottomBarContent,
+            Height = 36,
+            Background = Brushes.White,
+            BorderBrush = Theme.Brush(Theme.LineColor),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(20, 0, 20, 0),
+        };
+
+        var main = new Grid();
+        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(54) });
+        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         main.Children.Add(top);
-        Grid.SetRow(lectureArea, 1);
-        main.Children.Add(lectureArea);
+        Grid.SetRow(contentArea, 1);
+        main.Children.Add(contentArea);
+        Grid.SetRow(bottomBar, 2);
+        main.Children.Add(bottomBar);
 
         var root = new Grid();
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(208) });
@@ -82,13 +116,14 @@ public sealed class MainWindow : Window
         Grid.SetColumn(main, 1);
         root.Children.Add(main);
         Content = root;
-        Select(Scheduling);
+
+        ShowPage(Page.Home);
     }
 
     private static (ScrollViewer, PracticeScreen) Wrap(PracticeScreen screen)
     {
         screen.MaxWidth = 1220;
-        screen.Margin = new Thickness(30, 25, 30, 25);
+        screen.Margin = new Thickness(30, 20, 30, 20);
         screen.Render();
         var scroll = new ScrollViewer
         {
@@ -105,92 +140,181 @@ public sealed class MainWindow : Window
         var logo = new Image
         {
             Source = new BitmapImage(new Uri("pack://application:,,,/OSPractice;component/Assets/AppIcon.png")),
-            Width = 48,
-            Height = 48,
+            Width = 43,
+            Height = 43,
         };
         System.Windows.Automation.AutomationProperties.SetName(logo, "OS Practice icon with the university crest");
         RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
-        var brand = Ui.H(11, logo, Ui.Text("OS Practice", 20, FontWeights.Bold, Colors.White)).Margin(6, 0, 0, 0);
+        var brand = Ui.H(10, logo, Ui.Text("OS Practice", 19, FontWeights.Bold, Colors.White)).Margin(6, 0, 0, 28);
 
-        lectureButtons.Children.Add(Ui.Caption("Lectures", Colors.White, 0.52).Margin(12, 0, 0, 9));
-        var about = Ui.Plain(
-            new Border
-            {
-                Height = 36,
-                Padding = new Thickness(12, 0, 12, 0),
-                Background = Brushes.Transparent,
-                Child = Ui.H(8, Ui.Glyph(Glyphs.Info, 13, Colors.White), Ui.Text("About", 13, FontWeights.Medium, Colors.White, opacity: 0.75)),
-            },
-            ShowAbout, automation: "About OS Practice");
+        var divider = new Border { Height = 1, Background = Theme.Brush(Colors.White, 0.12), Margin = new Thickness(0, 0, 0, 5) };
+        var about = NavButton("About", Glyphs.Info, false, ShowAbout);
+        var footer = new StackPanel();
+        footer.Children.Add(divider);
+        footer.Children.Add(about);
 
         var sidebar = new DockPanel { LastChildFill = false };
         DockPanel.SetDock(brand, Dock.Top);
-        DockPanel.SetDock(lectureButtons, Dock.Top);
-        DockPanel.SetDock(about, Dock.Bottom);
-        lectureButtons.Margin = new Thickness(0, 24, 0, 0);
+        DockPanel.SetDock(navItems, Dock.Top);
+        DockPanel.SetDock(footer, Dock.Bottom);
         sidebar.Children.Add(brand);
-        sidebar.Children.Add(lectureButtons);
-        sidebar.Children.Add(about);
-        return new Border { Child = sidebar, Background = Theme.Brush(Theme.Ink), Padding = new Thickness(17, 24, 17, 17) };
+        sidebar.Children.Add(navItems);
+        sidebar.Children.Add(footer);
+
+        var bg = new LinearGradientBrush(Theme.SidebarTop, Theme.Ink, new Point(0.5, 0), new Point(0.5, 1));
+        return new Border { Child = sidebar, Background = bg, Padding = new Thickness(15, 24, 15, 13) };
+    }
+
+    private static Button NavButton(string name, string glyph, bool selected, Action action)
+    {
+        var row = new Border
+        {
+            Height = 41,
+            Padding = new Thickness(12, 0, 12, 0),
+            CornerRadius = new CornerRadius(9),
+            Background = selected ? Theme.Brush(Colors.White, 0.15) : Brushes.Transparent,
+            Child = Ui.H(11,
+                Ui.Glyph(glyph, 14, Colors.White).Width(18),
+                Ui.Text(name, 13, selected ? FontWeights.SemiBold : FontWeights.Medium, Colors.White)),
+            Margin = new Thickness(0, 0, 0, 5),
+        };
+        row.Child.Opacity = selected ? 1 : 0.76;
+        var button = Ui.Plain(row, action, automation: name);
+        if (selected) System.Windows.Automation.AutomationProperties.SetItemStatus(button, "Selected");
+        return button;
     }
 
     private void RenderSidebarItems()
     {
-        while (lectureButtons.Children.Count > 1) lectureButtons.Children.RemoveAt(1);
-        foreach (var item in All)
-        {
-            var selected = item == lecture;
-            var row = new Border
-            {
-                Height = 41,
-                Padding = new Thickness(12, 0, 12, 0),
-                CornerRadius = new CornerRadius(8),
-                Background = selected ? Theme.Brush(Theme.SidebarSelection) : Brushes.Transparent,
-                Child = Ui.H(10,
-                    Ui.Glyph(item.Glyph, 14, Colors.White).Width(18),
-                    Ui.Text(item.Name, 13, FontWeights.Medium, Colors.White)),
-                Margin = new Thickness(0, 0, 0, 6),
-            };
-            row.Child.Opacity = selected ? 1 : 0.72;
-            var button = Ui.Plain(row, () => Select(item), automation: item.Name);
-            if (selected) System.Windows.Automation.AutomationProperties.SetItemStatus(button, "Selected");
-            lectureButtons.Children.Add(button);
-        }
+        navItems.Children.Clear();
+        navItems.Children.Add(NavButton("Home", Glyphs.Home, page == Page.Home, () => ShowPage(Page.Home)));
+        navItems.Children.Add(NavButton("Practice history", Glyphs.History, page == Page.History, () => ShowPage(Page.History)));
+        navItems.Children.Add(Ui.Caption("MODULES", Colors.White, 0.52).Margin(12, 21, 0, 6));
+        foreach (var item in LectureInfo.All)
+            navItems.Children.Add(NavButton(item.Name(), item.Glyph(), page == Page.Practice && item == lecture, () => Open(item)));
     }
 
-    private void Select(Lecture item)
+    private void ShowPage(Page target)
     {
-        lecture = item;
-        foreach (var (key, (scroll, _)) in screens) scroll.Visibility = key == item ? Visibility.Visible : Visibility.Collapsed;
+        page = target;
+        foreach (var (key, (scroll, _)) in screens)
+            scroll.Visibility = page == Page.Practice && key == lecture ? Visibility.Visible : Visibility.Collapsed;
+
+        if (page != Page.Practice)
+        {
+            activeDashboard = new DashboardView(
+                log,
+                history: page == Page.History,
+                open: Open,
+                questions: item =>
+                {
+                    Open(item);
+                    screens[item].Screen.ShowLectureQuestions();
+                },
+                resume: Resume,
+                showAll: () => ShowPage(Page.History))
+            {
+                MaxWidth = 1220,
+                Margin = new Thickness(30, 20, 30, 20),
+            };
+            activeDashboard.Render();
+            dashboardScroll.Content = activeDashboard;
+            dashboardScroll.ScrollToTop();
+            dashboardScroll.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            dashboardScroll.Visibility = Visibility.Collapsed;
+        }
+
+        bottomBar.Visibility = page == Page.Practice ? Visibility.Visible : Visibility.Collapsed;
         RenderSidebarItems();
         RenderTopBar();
+        if (page == Page.Practice) RenderBottomBar();
+    }
+
+    private void Open(Lecture item)
+    {
+        lecture = item;
+        ShowPage(Page.Practice);
+    }
+
+    private void Resume(PracticeRecord record, bool retry)
+    {
+        Open(record.Attempt.Lecture);
+        screens[record.Attempt.Lecture].Screen.Restore(record, retry);
     }
 
     private void RenderTopBar()
     {
-        var screen = screens[lecture].Screen;
         topBar.Children.Clear();
-        topBar.Children.Add(Ui.H(9,
-            Ui.Text("Operating Systems", 13, color: Theme.Muted),
-            Ui.Glyph(Glyphs.ChevronRight, 9, Theme.Muted),
-            Ui.Text(lecture.Name, 13, FontWeights.SemiBold),
-            Ui.Spacer,
-            Ui.Primary(screen.LectureQuestionsTitle, Glyphs.Cards, screen.ShowLectureQuestions)));
+        var homeButton = Ui.Plain(
+            Ui.H(6, Ui.Glyph(Glyphs.Home, 13, Theme.Muted), Ui.Text("Home", 13, color: Theme.Muted)),
+            () => ShowPage(Page.Home),
+            automation: "Home");
+
+        var items = new List<object?> { homeButton };
+        if (page != Page.Home)
+        {
+            items.Add(Ui.Glyph(Glyphs.ChevronRight, 9, Theme.Muted));
+            items.Add(Ui.Text(page == Page.Practice ? lecture.Name() : "Practice history", 13, FontWeights.SemiBold));
+        }
+        items.Add(Ui.Spacer);
+        if (page == Page.Practice)
+        {
+            var screen = screens[lecture].Screen;
+            items.Add(Ui.Primary(screen.LectureQuestionsTitle, Glyphs.Cards, screen.ShowLectureQuestions, accent: lecture.Accent()));
+        }
+        else if (page == Page.Home)
+        {
+            items.Add(Ui.Text(DateTime.Now.ToString("dddd, MMMM d", CultureInfo.CurrentCulture), 13, color: Theme.Muted));
+        }
+
+        topBar.Children.Add(Ui.H(10, items.ToArray()));
+    }
+
+    private void RenderBottomBar()
+    {
+        bottomBarContent.Children.Clear();
+        var left = log.SaveFailed
+            ? Ui.H(6, Ui.Glyph(Glyphs.Warning, 12, Theme.Red), Ui.Text("History unavailable on this PC", 12, color: Theme.Red))
+            : Ui.H(6, Ui.Glyph(lecture.Glyph(), 12, Theme.Muted), Ui.Text(lecture.Name(), 12, color: Theme.Muted));
+
+        var presentFace = new Border
+        {
+            Height = 30,
+            Padding = new Thickness(8, 0, 8, 0),
+            Background = Brushes.Transparent,
+            Child = Ui.H(6,
+                Ui.Glyph(Glyphs.Present, 12, lecture.Accent()),
+                Ui.Text("Presentation mode", 12, FontWeights.SemiBold, lecture.Accent())),
+        };
+        var presentButton = Ui.Plain(
+            presentFace,
+            () => PresentationWindow.Show(screens[lecture].Screen.Snapshot()),
+            automation: "Presentation mode");
+        presentButton.ToolTip = $"Present the current {lecture.Name()} problem in full screen";
+
+        bottomBarContent.Children.Add(Ui.H(0, left, Ui.Spacer, presentButton));
     }
 
     public void CaptureScreens(string folder)
     {
         Directory.CreateDirectory(folder);
-        foreach (var item in All)
+        ShowPage(Page.Home);
+        Save(Path.Combine(folder, "home.png"));
+
+        foreach (var item in LectureInfo.All)
         {
-            Select(item);
-            var (scroll, screen) = screens[item];
-            Save(System.IO.Path.Combine(folder, $"{item.Name.Replace("/", "").Replace(' ', '-').ToLowerInvariant()}.png"));
+            Open(item);
+            var (scroll, _) = screens[item];
+            var slug = item.Name().Replace("/", "").Replace(' ', '-').ToLowerInvariant();
+            Save(Path.Combine(folder, $"{slug}.png"));
             // Also capture the full scrolling page so every panel is visible.
             var area = (FrameworkElement)scroll.Content;
             area.Measure(new Size(scroll.ViewportWidth, double.PositiveInfinity));
             area.Arrange(new Rect(area.DesiredSize));
-            Save(System.IO.Path.Combine(folder, $"{item.Name.Replace("/", "").Replace(' ', '-').ToLowerInvariant()}-full.png"), area, Theme.Paper);
+            Save(Path.Combine(folder, $"{slug}-full.png"), area, Theme.Paper);
             scroll.InvalidateMeasure();
         }
 
@@ -198,8 +322,8 @@ public sealed class MainWindow : Window
         var failures = new List<string>();
         void Run(Lecture item, Func<Action<string>, List<string>> smoke)
         {
-            Select(item);
-            var (scroll, screen) = screens[item];
+            Open(item);
+            var (scroll, _) = screens[item];
             try
             {
                 failures.AddRange(smoke(name =>
@@ -207,19 +331,24 @@ public sealed class MainWindow : Window
                     var area = (FrameworkElement)scroll.Content;
                     area.Measure(new Size(scroll.ViewportWidth, double.PositiveInfinity));
                     area.Arrange(new Rect(area.DesiredSize));
-                    Save(System.IO.Path.Combine(folder, name + ".png"), area, Theme.Paper);
+                    Save(Path.Combine(folder, name + ".png"), area, Theme.Paper);
                     scroll.InvalidateMeasure();
                 }));
             }
             catch (Exception error)
             {
-                failures.Add($"{item.Name}: {error}");
+                failures.Add($"{item.Name()}: {error}");
             }
         }
-        Run(Scheduling, capture => ((SchedulingPractice)screens[Scheduling].Screen).Smoke(capture));
-        Run(Deadlock, capture => ((DeadlockPractice)screens[Deadlock].Screen).Smoke(capture));
-        Run(IoDevices, capture => ((IODevicesPractice)screens[IoDevices].Screen).Smoke(capture));
-        File.WriteAllLines(System.IO.Path.Combine(folder, "smoke.txt"), failures.Count == 0 ? ["All smoke flows passed."] : failures);
+        Run(Lecture.Scheduling, capture => ((SchedulingPractice)screens[Lecture.Scheduling].Screen).Smoke(capture));
+        Run(Lecture.Deadlock, capture => ((DeadlockPractice)screens[Lecture.Deadlock].Screen).Smoke(capture));
+        Run(Lecture.IoDevices, capture => ((IODevicesPractice)screens[Lecture.IoDevices].Screen).Smoke(capture));
+
+        ShowPage(Page.History);
+        Save(Path.Combine(folder, "history.png"));
+        if (log.Records.Count == 0) failures.Add("PracticeLog: expected saved attempts after smoke runs");
+
+        File.WriteAllLines(Path.Combine(folder, "smoke.txt"), failures.Count == 0 ? ["All smoke flows passed."] : failures);
         Application.Current.Shutdown(failures.Count == 0 ? 0 : 1);
     }
 

@@ -10,7 +10,13 @@ namespace OSPractice.App;
 /// <summary>The I/O Devices disk scheduling screen. Port of macos/IODevicesPractice.swift.</summary>
 public sealed class IODevicesPractice : PracticeScreen
 {
+    private readonly PracticeLog log;
+    private Guid attemptID = Guid.NewGuid();
     private DiskAlgorithm algorithm = DiskLectureQuestion.All[0].Algorithm;
+
+    public IODevicesPractice(PracticeLog log) => this.log = log;
+
+    public override Lecture Lecture => Lecture.IoDevices;
     private DiskProblem problem = DiskLectureQuestion.All[0].Problem;
     private bool usesLecture = true;
     private int randomCount = 9;
@@ -47,15 +53,55 @@ public sealed class IODevicesPractice : PracticeScreen
 
     public override void ShowLectureQuestions() => DiskQuestionBrowser.Show(Load);
 
-    protected override UIElement Build() =>
-        V(16, Heading(), ProblemPanel(), DiagramPanel(), solutionVisible ? null : PracticePanel(), solutionVisible || IsSolved ? SolutionPanel() : null);
+    public override Attempt Snapshot() => OSPractice.Core.Attempt.ForDisk(new DiskAttempt(
+        algorithm,
+        problem,
+        usesLecture,
+        [.. choices],
+        history.Select(h => new List<int>(h)).ToList(),
+        [.. checkedSteps],
+        deferFeedback));
+
+    private void Record(string? mistake = null, bool assisted = false) =>
+        log.Save(attemptID, Snapshot(), IsSolved, $"{choices.Count} / {RequestCount} requests", mistake, assisted);
+
+    public override void Restore(PracticeRecord record, bool retry)
+    {
+        if (record.Attempt.Disk is not { } a) return;
+        algorithm = a.Algorithm;
+        problem = a.Problem;
+        usesLecture = a.Lecture;
+        deferFeedback = a.Deferred;
+        Reset();
+        if (!retry)
+        {
+            attemptID = record.Id;
+            choices = [.. a.Choices];
+            history = a.Edits.Select(h => new List<int>(h)).ToList();
+            checkedSteps = [.. a.Checked];
+            selectedStep = Errors.Count > 0 ? Errors[0] : null;
+        }
+        Render();
+    }
+
+    protected override UIElement Build()
+    {
+        var displayed = DisplayedSteps;
+        var displayedRequests = displayed.Select(s => s.Request).ToHashSet();
+        var metrics = MetricsBar.Create(
+            Lecture.IoDevices,
+            (Glyphs.Scope, "Head position", $"Track {(displayed.Count > 0 ? displayed[^1].Track : problem.Start)}"),
+            (Glyphs.LeftRight, "Head movement", $"{displayed.Sum(s => s.Distance)} tracks"),
+            (Glyphs.Tray, "Requests left", $"{RequestCount - displayedRequests.Count}"));
+        return V(16, Heading(), metrics, ProblemPanel(), DiagramPanel(), solutionVisible ? null : PracticePanel(), solutionVisible || IsSolved ? SolutionPanel() : null);
+    }
 
     private UIElement Heading()
     {
-        var menu = MenuButton.Create(algorithm.Title(), DiskInfo.All.Select(mode => (mode.Title(), mode == algorithm, (Action)(() => Select(mode)))),
+        var menu = MenuButton.Create("Change method", DiskInfo.All.Select(mode => (mode.Title(), mode == algorithm, (Action)(() => Select(mode)))),
             tip: "Choose a disk scheduling algorithm");
         return V(10,
-            H(14, V(5, Text("I/O Devices", 35, FontWeights.Bold), Text($"Disk scheduling · {problem.Title}", 14, color: Theme.Muted)), Spacer, menu),
+            H(14, V(5, Text(algorithm.Title(), 29, FontWeights.Bold), Text($"Disk scheduling · {problem.Title}", 14, color: Theme.Muted)), Spacer, menu),
             Text(algorithm.Rule(), 13, color: Theme.Muted, wrap: true));
     }
 
@@ -89,7 +135,7 @@ public sealed class IODevicesPractice : PracticeScreen
                     problem = DiskProblem.Random(randomCount);
                     Reset();
                     Render();
-                }),
+                }, accent: Theme.Teal),
                 Outline("Edit table", Glyphs.Pencil, () => DiskTableEditor.Show(problem, algorithm, edited =>
                 {
                     usesLecture = false;
@@ -111,7 +157,7 @@ public sealed class IODevicesPractice : PracticeScreen
         track.HorizontalAlignment = HorizontalAlignment.Center;
         var label = Text($"R{request + 1}", 9, FontWeights.SemiBold, Theme.Muted, mono: true);
         label.HorizontalAlignment = HorizontalAlignment.Center;
-        return Box(V(2, label, track).With(v => v.HorizontalAlignment = HorizontalAlignment.Center), served ? Theme.Paper : Theme.Blue, served ? 1 : 0.08, 6,
+        return Box(V(2, label, track).With(v => v.HorizontalAlignment = HorizontalAlignment.Center), served ? Theme.Paper : Theme.Teal, served ? 1 : 0.08, 6,
                 new Thickness(5)).With(b => b.MinWidth = 52)
             .Named($"Request {request + 1}, track {problem.Requests[request]}{(served ? ", served" : "")}");
     }
@@ -123,17 +169,16 @@ public sealed class IODevicesPractice : PracticeScreen
         var slots = Math.Max(Solution.Sum(s => s.Legs.Count), Attempt.Steps.Sum(s => s.Legs.Count));
         var invalid = solutionVisible ? [] : Errors.ToHashSet();
         var snapshot = steps.ToList();
-        var chart = new DrawingSurface((context, size) => DrawPath(context, size, snapshot, slots, invalid)) { Height = 270 };
-        var holder = new Border { Child = chart, Background = Theme.Brush(Theme.Paper), CornerRadius = new CornerRadius(10) }
-            .Named("Head path chart. The steps table lists each move and its distance.");
+        var holder = BuildDiskPathChart(problem, snapshot, slots, invalid, height: 270);
         return Panel(V(12,
             H(0, V(4, Text(solutionVisible ? "Final head path" : "Head path", 19, FontWeights.Bold),
                     Text("Track numbers run down the side, as in the lecture’s Figure 11.7. Each circle is a served request.", 12, color: Theme.Muted)),
                 Spacer,
-                Box(Mono($"Head movement  {total} tracks", color: Theme.Blue), Theme.Blue, 0.08, 14, new Thickness(10, 6, 10, 6)).Margin(0, 0, 8, 0),
+                Box(Mono($"Head movement  {total} tracks", color: Theme.Teal), Theme.Teal, 0.08, 14, new Thickness(10, 6, 10, 6)).Margin(0, 0, 8, 0),
                 Outline(solutionVisible ? "Back to practice" : "Show final answer", solutionVisible ? Glyphs.Back : Glyphs.Eye, () =>
                 {
                     solutionVisible = !solutionVisible;
+                    if (solutionVisible) Record(assisted: true);
                     hintVisible = false;
                     Render();
                 })),
@@ -141,9 +186,17 @@ public sealed class IODevicesPractice : PracticeScreen
             StepTable(steps)));
     }
 
-    private void DrawPath(DrawingContext context, Size size, List<DiskStep> steps, int slots, HashSet<int> invalid)
+    public static UIElement BuildDiskPathChart(DiskProblem problem, IReadOnlyList<DiskStep> steps, int slots, HashSet<int> invalid, double height = 270)
     {
-        var dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var snapshot = steps.ToList();
+        DrawingSurface? chart = null;
+        chart = new DrawingSurface((context, size) => DrawPath(problem, context, size, snapshot, slots, invalid, chart!.Dip)) { Height = height };
+        return new Border { Child = chart, Background = Theme.Brush(Theme.Paper), CornerRadius = new CornerRadius(10) }
+            .Named("Head path chart. The steps table lists each move and its distance.");
+    }
+
+    private static void DrawPath(DiskProblem problem, DrawingContext context, Size size, List<DiskStep> steps, int slots, HashSet<int> invalid, double dip)
+    {
         const double left = 54, right = 26, top = 22, bottom = 22;
         var plotWidth = Math.Max(1, size.Width - left - right);
         var plotHeight = Math.Max(1, size.Height - top - bottom);
@@ -169,7 +222,7 @@ public sealed class IODevicesPractice : PracticeScreen
 
         // Pending requests appear as short ticks on the track axis.
         var served = steps.Select(s => s.Request).ToHashSet();
-        var tick = new Pen(Theme.Brush(Theme.Blue), 2);
+        var tick = new Pen(Theme.Brush(Theme.Teal), 2);
         for (var request = 0; request < problem.Requests.Count; request++)
             if (!served.Contains(request))
                 context.DrawLine(tick, new Point(left - 5, Y(problem.Requests[request])), new Point(left + 5, Y(problem.Requests[request])));
@@ -194,14 +247,14 @@ public sealed class IODevicesPractice : PracticeScreen
         }
         context.DrawGeometry(null, new Pen(Theme.Brush(Theme.Ink, 0.85), 1.6), path);
 
-        context.DrawEllipse(Theme.Brush(Theme.Blue), null, new Point(X(0), Y(problem.Start)), 5, 5);
-        Label($"{problem.Start}", 10, Theme.Blue, new Point(X(0) + 8, Y(problem.Start) - 10), FontWeights.Bold);
+        context.DrawEllipse(Theme.Brush(Theme.Teal), null, new Point(X(0), Y(problem.Start)), 5, 5);
+        Label($"{problem.Start}", 10, Theme.Teal, new Point(X(0) + 8, Y(problem.Start) - 10), FontWeights.Bold);
         foreach (var (center, track, wrong) in markers)
         {
             context.DrawEllipse(Brushes.White, new Pen(Theme.Brush(wrong ? Theme.Red : Theme.Ink), 1.4), center, 5, 5);
             Label($"{track}", 10, wrong ? Theme.Red : Theme.Ink, new Point(center.X, center.Y - 13), FontWeights.SemiBold, center: true);
         }
-        if (steps.Count > 0) context.DrawEllipse(null, new Pen(Theme.Brush(Theme.Blue), 2), point, 6, 6);
+        if (steps.Count > 0) context.DrawEllipse(null, new Pen(Theme.Brush(Theme.Teal), 2), point, 6, 6);
     }
 
     /// <summary>Round axis labels (0, 50, 100, 150, 199 for the lecture disk) plus the last track.</summary>
@@ -253,8 +306,8 @@ public sealed class IODevicesPractice : PracticeScreen
             var face = new Border
             {
                 Child = row, Height = 28, Padding = new Thickness(9, 0, 9, 0), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 4, 0, 0),
-                Background = selected ? Theme.Brush(Theme.Blue, 0.10) : wrong ? Theme.Brush(Theme.Red, 0.08) : index % 2 == 0 ? Theme.Brush(Theme.Paper) : Brushes.Transparent,
-                BorderBrush = selected ? Theme.Brush(Theme.Blue) : null,
+                Background = selected ? Theme.Brush(Theme.Teal, 0.10) : wrong ? Theme.Brush(Theme.Red, 0.08) : index % 2 == 0 ? Theme.Brush(Theme.Paper) : Brushes.Transparent,
+                BorderBrush = selected ? Theme.Brush(Theme.Teal) : null,
                 BorderThickness = new Thickness(selected ? 1.4 : 0),
             };
             var capture = index;
@@ -278,10 +331,10 @@ public sealed class IODevicesPractice : PracticeScreen
         var complete = choices.Count == RequestCount && selectedStep is null;
         UIElement title;
         if (selectedStep is int sel)
-            title = H(10, Text($"Replace step {sel + 1}", 15, FontWeights.Bold), Mono($"Head at {state.Head}", 11, color: Theme.Blue));
+            title = H(10, Text($"Replace step {sel + 1}", 15, FontWeights.Bold), Mono($"Head at {state.Head}", 11, color: Theme.Teal));
         else if (!complete)
             title = H(10, Text("Pick the next request", 15, FontWeights.Bold),
-                Mono($"Head at {state.Head}{(algorithm.UsesDirection() ? " · " + (state.Direction == HeadDirection.Increasing ? "moving up" : "moving down") : "")}", 11, color: Theme.Blue));
+                Mono($"Head at {state.Head}{(algorithm.UsesDirection() ? " · " + (state.Direction == HeadDirection.Increasing ? "moving up" : "moving down") : "")}", 11, color: Theme.Teal));
         else
             title = Text(deferFeedback && !IsSolved ? "All requests placed. Check your answer." : "All requests served.", 14, FontWeights.SemiBold);
         var toggle = Check("Check only at the end", deferFeedback, value => { deferFeedback = value; Reset(); Render(); },
@@ -309,14 +362,14 @@ public sealed class IODevicesPractice : PracticeScreen
             yield return Outline("Reveal next step", Glyphs.Forward, Reveal, tip: "Serve the next request in the worked solution.");
         }
         if (deferFeedback)
-            yield return Primary("Check answer", Glyphs.CheckCircle, CheckAnswer, choices.Count == RequestCount).Margin(12, 0, 0, 0);
+            yield return Primary("Check answer", Glyphs.CheckCircle, CheckAnswer, choices.Count == RequestCount, accent: Theme.Teal).Margin(12, 0, 0, 0);
     }
 
     private Button PickButton(int request, bool complete)
     {
         var used = choices.Contains(request);
         var revising = selectedStep is int s && s < choices.Count && choices[s] == request;
-        var color = rejected == request ? Theme.Red : Theme.Blue;
+        var color = rejected == request ? Theme.Red : Theme.Teal;
         var number = Text($"{problem.Requests[request]}", 13, FontWeights.Bold, color, mono: true);
         number.HorizontalAlignment = HorizontalAlignment.Center;
         var label = Text($"R{request + 1}", 9, FontWeights.Normal, Theme.Muted, mono: true);
@@ -338,7 +391,7 @@ public sealed class IODevicesPractice : PracticeScreen
     private UIElement FeedbackBanner()
     {
         var errors = Errors;
-        var tone = rejected is not null || errors.Count > 0 ? Theme.Red : IsSolved ? Theme.Green : Theme.Blue;
+        var tone = rejected is not null || errors.Count > 0 ? Theme.Red : IsSolved ? Theme.Green : Theme.Teal;
         string heading, detail;
         if (rejected is int r)
         {
@@ -424,6 +477,7 @@ public sealed class IODevicesPractice : PracticeScreen
             selectedStep = null;
             rejected = null;
             message = "";
+            Record();
             Render();
             return;
         }
@@ -434,6 +488,7 @@ public sealed class IODevicesPractice : PracticeScreen
             rejected = request;
             shakeRejected = true;
             message = DiskScheduler.Explanation(request, algorithm, problem, state);
+            Record(message);
             Render();
             return;
         }
@@ -442,6 +497,7 @@ public sealed class IODevicesPractice : PracticeScreen
         rejected = null;
         message = "";
         hintVisible = false;
+        Record();
         Render();
     }
 
@@ -455,6 +511,7 @@ public sealed class IODevicesPractice : PracticeScreen
         rejected = null;
         message = "";
         hintVisible = false;
+        Record(assisted: true);
         Render();
     }
 
@@ -469,6 +526,7 @@ public sealed class IODevicesPractice : PracticeScreen
         rejected = null;
         message = "";
         hintVisible = false;
+        Record();
         Render();
     }
 
@@ -476,12 +534,14 @@ public sealed class IODevicesPractice : PracticeScreen
     {
         checkedSteps = Enumerable.Range(0, choices.Count).ToHashSet();
         selectedStep = Errors.Count > 0 ? Errors[0] : null;
+        Record(Errors.Count == 0 ? null : "Incorrect requests at steps " + string.Join(", ", Errors.Select(e => (e + 1).ToString())));
         hintVisible = false;
         Render();
     }
 
     private void Reset()
     {
+        attemptID = Guid.NewGuid();
         choices = [];
         history = [];
         selectedStep = null;
@@ -567,12 +627,12 @@ public static class DiskQuestionBrowser
         foreach (var question in DiskLectureQuestion.All)
         {
             var practice = Primary("Practice question", null, () => { window!.Close(); onSelect(question); },
-                automation: $"Practice {question.Title}, slide {question.Slide}");
+                automation: $"Practice {question.Title}, slide {question.Slide}", accent: Theme.Teal);
             practice.HorizontalAlignment = HorizontalAlignment.Stretch;
             practice.HorizontalContentAlignment = HorizontalAlignment.Center;
             var p = question.Problem;
             grid.Add(Panel(V(7,
-                H(6, Box(Text($"Slide {question.Slide}", 10, FontWeights.SemiBold, Theme.Blue, mono: true), Theme.Blue, 0.08, 9, new Thickness(7, 4, 7, 4)),
+                H(6, Box(Text($"Slide {question.Slide}", 10, FontWeights.SemiBold, Theme.Teal, mono: true), Theme.Teal, 0.08, 9, new Thickness(7, 4, 7, 4)),
                     Mono($"Results on slide {question.ResultSlide}", 10, color: Theme.Muted)),
                 Text(question.Title, 15, FontWeights.Bold),
                 Text(question.Prompt, 12, color: Theme.Muted, wrap: true),
@@ -665,7 +725,7 @@ public static class DiskTableEditor
                 Divider(),
                 H(8, Text($"{rows.Count} of {DiskProblem.RequestLimit} requests", 12, color: Theme.Muted), Spacer,
                     Outline("Cancel", null, () => window!.Close()),
-                    Primary("Use this table", null, () => { if (Parsed() is { } p) { window!.Close(); onSave(p); } }, parsed is not null)));
+                    Primary("Use this table", null, () => { if (Parsed() is { } p) { window!.Close(); onSave(p); } }, parsed is not null, accent: Theme.Teal)));
         });
         sheet.Padding = new Thickness(25);
         sheet.Render();

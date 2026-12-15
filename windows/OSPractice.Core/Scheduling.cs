@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OSPractice.Core;
 
 /// <summary>Port of Sources/Scheduling.swift. Keep the behavior identical to the Swift engine.</summary>
@@ -5,7 +7,7 @@ public readonly record struct QueuePolicy(int? Quantum)
 {
     public static QueuePolicy Fcfs => new(null);
     public static QueuePolicy RoundRobin(int quantum) => new(quantum);
-    public string Label => Quantum is int q ? $"RR {q} ms" : "FCFS";
+    [JsonIgnore] public string Label => Quantum is int q ? $"RR {q} ms" : "FCFS";
 }
 
 public enum Algorithm { Fcfs, Sjf, Srtf, Rr, Fixed, TimeShare, Feedback, Parallel }
