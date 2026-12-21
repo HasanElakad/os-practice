@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key><string>local.ospractice.desktop</string>
-    <key>CFBundleName</key><string>OS Practice</string>
-    <key>CFBundleDisplayName</key><string>OS Practice</string>
-    <key>CFBundleExecutable</key><string>OSPractice</string>
+    <key>CFBundleName</key><string>KernelLab</string>
+    <key>CFBundleDisplayName</key><string>KernelLab</string>
+    <key>CFBundleExecutable</key><string>KernelLab</string>
     <key>CFBundleIconFile</key><string>AppIcon.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleShortVersionString</key><string>1.0.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSHighResolutionCapable</key><true/>

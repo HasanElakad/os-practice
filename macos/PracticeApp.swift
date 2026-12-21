@@ -24,15 +24,25 @@ private func openHowToUse() {
 
 @MainActor
 private func showAbout() {
-    let credits = NSAttributedString(
-        string: "Made by Hasan Mohamed Othman and Kamal Ahmed for the OS course.",
-        attributes: [.font: NSFont.systemFont(ofSize: 12)]
-    )
+    let credits = NSMutableAttributedString(string: "Created by\n")
+    for (title, address) in [
+        ("Hasan Mohamed Othman · @HasanElakad", "https://github.com/HasanElakad"),
+        ("Kamal Fathalla · @kamalfathalla2005-art", "https://github.com/kamalfathalla2005-art"),
+        ("View KernelLab on GitHub", "https://github.com/HasanElakad/os-practice")
+    ] {
+        credits.append(NSAttributedString(string: title, attributes: [.link: URL(string: address)!]))
+        credits.append(NSAttributedString(string: "\n"))
+    }
+    let style = NSMutableParagraphStyle()
+    style.alignment = .center
+    style.paragraphSpacing = 5
+    credits.addAttributes([.font: NSFont.systemFont(ofSize: 12), .paragraphStyle: style],
+                          range: NSRange(location: 0, length: credits.length))
     NSApplication.shared.orderFrontStandardAboutPanel(options: [.credits: credits])
 }
 
 @main
-struct OSPracticeApp: App {
+struct KernelLabApp: App {
     @StateObject private var log = PracticeLog()
     var body: some Scene {
         WindowGroup {
@@ -45,10 +55,10 @@ struct OSPracticeApp: App {
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About OS Practice", action: showAbout)
+                Button("About KernelLab", action: showAbout)
             }
             CommandGroup(replacing: .help) {
-                Button("How to use OS Practice", action: openHowToUse)
+                Button("How to use KernelLab", action: openHowToUse)
             }
         }
     }
@@ -289,7 +299,7 @@ private struct PracticeView: View {
         VStack(alignment:.leading,spacing:5) {
             HStack(spacing:10) {
                 if let logo { Image(nsImage:logo).resizable().scaledToFit().frame(width:43,height:43) }
-                Text("OS Practice").font(.system(size:19,weight:.bold)).foregroundStyle(.white)
+                Text("KernelLab").font(.system(size:19,weight:.bold)).foregroundStyle(.white)
             }.padding(.leading,6).padding(.bottom,28)
             nav("Home","house",page == .home) { page = .home }
             nav("Practice history","clock.arrow.circlepath",page == .history) { page = .history }
