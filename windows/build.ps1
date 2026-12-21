@@ -1,6 +1,6 @@
-# Builds a self-contained Windows x64 app and the "OS Practice Setup.exe" installer.
+# Builds a self-contained Windows x64 app and the "KernelLab-Setup.exe" installer.
 # Usage (from the repository root): powershell -ExecutionPolicy Bypass -File windows/build.ps1 [-Version 1.0.0]
-# Output: dist/windows/publish (portable app), dist/windows/OS Practice Setup.exe, dist/windows/OS-Practice-Windows-x64.zip
+# Output: dist/windows/publish (portable app), dist/windows/KernelLab-Setup.exe, dist/windows/KernelLab-Windows-x64.zip
 param([string]$Version = '1.0.0')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -17,7 +17,7 @@ dotnet publish windows/OSPractice.App -c Release -r win-x64 --self-contained tru
 if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
 Get-ChildItem $publish -Filter *.pdb | Remove-Item
 
-Compress-Archive -Path (Join-Path $publish '*') -DestinationPath (Join-Path $dist 'OS-Practice-Windows-x64.zip')
+Compress-Archive -Path (Join-Path $publish '*') -DestinationPath (Join-Path $dist 'KernelLab-Windows-x64.zip')
 
 $iscc = @(
     (Get-Command iscc -ErrorAction SilentlyContinue).Source,
@@ -28,4 +28,4 @@ $iscc = @(
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) was not found. Install it with: winget install JRSoftware.InnoSetup' }
 & $iscc "/DAppVersion=$Version" "/DPublishDir=$publish" "/DOutputDir=$dist" (Join-Path $PSScriptRoot 'installer/OSPractice.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
-Get-Item (Join-Path $dist 'OS Practice Setup.exe'), (Join-Path $dist 'OS-Practice-Windows-x64.zip') | Select-Object Name, Length
+Get-Item (Join-Path $dist 'KernelLab-Setup.exe'), (Join-Path $dist 'KernelLab-Windows-x64.zip') | Select-Object Name, Length

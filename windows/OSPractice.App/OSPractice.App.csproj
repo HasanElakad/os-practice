@@ -7,10 +7,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <AssemblyName>OSPractice</AssemblyName>
+    <AssemblyName>KernelLab</AssemblyName>
     <RootNamespace>OSPractice.App</RootNamespace>
-    <Product>OS Practice</Product>
-    <AssemblyTitle>OS Practice</AssemblyTitle>
+    <Product>KernelLab</Product>
+    <AssemblyTitle>KernelLab</AssemblyTitle>
     <Description>Interactive Operating Systems practice exercises.</Description>
     <Version>1.0.0</Version>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
