@@ -50,7 +50,7 @@ public sealed class PresentationWindow : Window
             count = moves.Count;
         }
 
-        Title = "OS Practice · Presentation";
+        Title = "KernelLab · Presentation";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         WindowState = WindowState.Maximized;

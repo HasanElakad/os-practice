@@ -1,5 +1,5 @@
-; Inno Setup script for OS Practice. Built by windows/build.ps1 from the self-contained publish output.
-; Installs per user (no administrator prompt) into %LOCALAPPDATA%\Programs\OS Practice.
+; Inno Setup script for KernelLab. Built by windows/build.ps1 from the self-contained publish output.
+; Installs per user (no administrator prompt) into %LOCALAPPDATA%\Programs\KernelLab.
 
 #ifndef AppVersion
   #define AppVersion "1.0.0"
@@ -13,21 +13,26 @@
 
 [Setup]
 AppId={{6F0B8E3A-4C1D-4B8E-9C55-2E7A0D3F1A42}
-AppName=OS Practice
+AppName=KernelLab
 AppVersion={#AppVersion}
-AppPublisher=OS Practice course project
+AppPublisher=Hasan Mohamed Othman and Kamal Fathalla
+AppPublisherURL=https://github.com/HasanElakad/os-practice
+AppSupportURL=https://github.com/HasanElakad/os-practice/issues
+DisableWelcomePage=no
+DisableDirPage=no
+DisableReadyPage=no
 AppComments=Interactive Operating Systems practice exercises.
-DefaultDirName={localappdata}\Programs\OS Practice
-DefaultGroupName=OS Practice
+DefaultDirName={localappdata}\Programs\KernelLab
+DefaultGroupName=KernelLab
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
-OutputBaseFilename=OS Practice Setup
+OutputBaseFilename=KernelLab-Setup
 SetupIconFile=..\OSPractice.App\Assets\AppIcon.ico
-UninstallDisplayIcon={app}\OSPractice.exe
-UninstallDisplayName=OS Practice
+UninstallDisplayIcon={app}\KernelLab.exe
+UninstallDisplayName=KernelLab
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -40,8 +45,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\OS Practice"; Filename: "{app}\OSPractice.exe"
-Name: "{autodesktop}\OS Practice"; Filename: "{app}\OSPractice.exe"; Tasks: desktopicon
+Name: "{autoprograms}\KernelLab"; Filename: "{app}\KernelLab.exe"
+Name: "{autodesktop}\KernelLab"; Filename: "{app}\KernelLab.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\OSPractice.exe"; Description: "{cm:LaunchProgram,OS Practice}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\KernelLab.exe"; Description: "{cm:LaunchProgram,KernelLab}"; Flags: nowait postinstall skipifsilent

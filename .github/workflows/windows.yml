@@ -23,18 +23,35 @@ jobs:
         run: powershell -ExecutionPolicy Bypass -File windows/check.ps1
       - name: Build self-contained app and installer
         run: powershell -ExecutionPolicy Bypass -File windows/build.ps1
+      - name: Install, launch and uninstall KernelLab
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'KernelLab'
+          $setup = Start-Process './dist/windows/KernelLab-Setup.exe' -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`"" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw 'Installation failed' }
+          $app = Start-Process "$dir/KernelLab.exe" -PassThru
+          try {
+            if (!$app.WaitForInputIdle(30000)) { throw 'Window did not respond' }
+            for ($i = 0; $i -lt 30 -and !$app.MainWindowHandle.ToInt64(); $i++) {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+            }
+            if ($app.MainWindowTitle -ne 'KernelLab') { throw 'Expected KernelLab main window' }
+          } finally {
+            if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
+          }
+          $remove = Start-Process "$dir/unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
+          if ($remove.ExitCode -ne 0 -or (Test-Path "$dir/KernelLab.exe")) { throw 'Uninstall failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: OS-Practice-Windows-x64
-          path: |
-            dist/windows/OS Practice Setup.exe
-            dist/windows/OS-Practice-Windows-x64.zip
+          name: KernelLab-Windows-x64
+          path: dist/windows/KernelLab-Setup.exe
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: OS-Practice-Windows-screenshots
+          name: KernelLab-Windows-screenshots
           path: .build/windows-smoke
           if-no-files-found: ignore
           retention-days: 14

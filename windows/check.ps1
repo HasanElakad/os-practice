@@ -14,7 +14,7 @@ if ($LASTEXITCODE -ne 0) { throw 'App build failed.' }
 
 $shots = Join-Path $root '.build/windows-smoke'
 if (Test-Path $shots) { Remove-Item $shots -Recurse -Force }
-$exe = Join-Path $root 'windows/OSPractice.App/bin/Release/net10.0-windows/OSPractice.exe'
+$exe = Join-Path $root 'windows/OSPractice.App/bin/Release/net10.0-windows/KernelLab.exe'
 $process = Start-Process -FilePath $exe -ArgumentList '--screenshots', "`"$shots`"" -PassThru
 if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'UI smoke test timed out.' }
 Get-Content (Join-Path $shots 'smoke.txt')

@@ -17,12 +17,12 @@ public static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary
         {
-            Source = new Uri("pack://application:,,,/OSPractice;component/Theme.xaml"),
+            Source = new Uri("pack://application:,,,/KernelLab;component/Theme.xaml"),
         });
         var smokeMode = args.Length == 2 && args[0] == "--screenshots";
         var logPath = smokeMode ? Path.Combine(args[1], "smoke-history.json") : null;
         var window = new MainWindow(new PracticeLog(logPath));
-        // OSPractice.exe --screenshots <folder> renders each screen to PNG and exits (smoke test and PR screenshots).
+        // KernelLab.exe --screenshots <folder> renders each screen to PNG and exits (smoke test and PR screenshots).
         if (smokeMode)
             window.ContentRendered += (_, _) => window.CaptureScreens(args[1]);
         app.Run(window);
@@ -54,7 +54,7 @@ public sealed class MainWindow : Window
             else RenderBottomBar();
         };
 
-        Title = "OS Practice";
+        Title = "KernelLab";
         Width = 1240;
         Height = 880;
         MinWidth = 980;
@@ -62,7 +62,7 @@ public sealed class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         FontFamily = Theme.Sans;
         Foreground = Theme.Brush(Theme.Ink);
-        Icon = BitmapFrame.Create(new Uri("pack://application:,,,/OSPractice;component/Assets/AppIcon.ico"));
+        Icon = BitmapFrame.Create(new Uri("pack://application:,,,/KernelLab;component/Assets/AppIcon.ico"));
         UseLayoutRounding = true;
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
@@ -140,13 +140,13 @@ public sealed class MainWindow : Window
     {
         var logo = new Image
         {
-            Source = new BitmapImage(new Uri("pack://application:,,,/OSPractice;component/Assets/AppIcon.png")),
+            Source = new BitmapImage(new Uri("pack://application:,,,/KernelLab;component/Assets/AppIcon.png")),
             Width = 43,
             Height = 43,
         };
-        System.Windows.Automation.AutomationProperties.SetName(logo, "OS Practice icon with the university crest");
+        System.Windows.Automation.AutomationProperties.SetName(logo, "KernelLab icon with the university crest");
         RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
-        var brand = Ui.H(10, logo, Ui.Text("OS Practice", 19, FontWeights.Bold, Colors.White)).Margin(6, 0, 0, 28);
+        var brand = Ui.H(10, logo, Ui.Text("KernelLab", 19, FontWeights.Bold, Colors.White)).Margin(6, 0, 0, 28);
 
         var divider = new Border { Height = 1, Background = Theme.Brush(Colors.White, 0.12), Margin = new Thickness(0, 0, 0, 5) };
         var howToUse = NavButton("How to use", Glyphs.Video, false, OpenHowToUse);
@@ -380,21 +380,47 @@ public sealed class MainWindow : Window
 
     private const string HowToUseUrl = "https://youtu.be/uCohih3geqc";
 
-    private void OpenHowToUse()
+    private void OpenHowToUse() => OpenLink(HowToUseUrl);
+
+    private void OpenLink(string url)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(HowToUseUrl) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
-        catch
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            MessageBox.Show(this,
-                $"Could not open your browser automatically.\n\nWatch the step-by-step guide at:\n{HowToUseUrl}",
-                "How to use OS Practice", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, $"Could not open your browser. Copy this address:\n\n{url}",
+                "KernelLab", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 
-    private void ShowAbout() => MessageBox.Show(this,
-        "OS Practice\n\nMade by Hasan Mohamed Othman and Kamal Ahmed for the OS course.",
-        "About OS Practice", MessageBoxButton.OK, MessageBoxImage.Information);
+    private void ShowAbout()
+    {
+        var panel = new StackPanel { Margin = new Thickness(28) };
+        panel.Children.Add(Ui.Text("KernelLab", 24, FontWeights.Bold));
+        panel.Children.Add(Ui.Text("Operating systems practice", 14).Margin(0, 3, 0, 18));
+        panel.Children.Add(Ui.Text("Created by", 13, FontWeights.SemiBold));
+
+        void AddLink(string label, string url)
+        {
+            var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(label))
+                { NavigateUri = new Uri(url), ToolTip = url };
+            link.Click += (_, _) => OpenLink(url);
+            var text = new TextBlock { Margin = new Thickness(0, 8, 0, 0), FontSize = 14 };
+            text.Inlines.Add(link);
+            panel.Children.Add(text);
+        }
+
+        AddLink("Hasan Mohamed Othman · @HasanElakad", "https://github.com/HasanElakad");
+        AddLink("Kamal Fathalla · @kamalfathalla2005-art", "https://github.com/kamalfathalla2005-art");
+        panel.Children.Add(new Separator { Margin = new Thickness(0, 16, 0, 4) });
+        AddLink("View KernelLab on GitHub", "https://github.com/HasanElakad/os-practice");
+        new Window
+        {
+            Owner = this, Title = "About KernelLab", Content = panel, ShowInTaskbar = false,
+            SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brushes.White
+        }.ShowDialog();
+    }
 }
