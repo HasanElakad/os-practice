@@ -9,7 +9,7 @@ import SwiftUI
         guard let screen = NSApp.keyWindow?.screen ?? NSScreen.main else { return }
         let window = Presentation(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         board = window
-        window.title = "OS Practice · Presentation"
+        window.title = "KernelLab · Presentation"
         window.isReleasedWhenClosed = false
         window.level = .mainMenu + 1
         window.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]

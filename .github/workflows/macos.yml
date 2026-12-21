@@ -20,7 +20,7 @@ jobs:
         run: bash scripts/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: OS-Practice-macOS
-          path: dist/OS Practice.zip
+          name: KernelLab-macOS
+          path: dist/KernelLab.zip
           if-no-files-found: error
           retention-days: 14

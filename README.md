@@ -1,10 +1,59 @@
-# OS Practice
+# KernelLab
 
-An interactive desktop application for learning and teaching Operating Systems through worked exercises.
+Practice CPU scheduling, deadlock detection and disk scheduling one step at a time. Check each move, save an attempt for later, or use presentation mode to walk a class through a solution.
 
-Developed by **Hasan Mohamed Othman** and **Kamal Fathalla** for the Operating Systems course. Progress will be reviewed with **Dr. Mustafa**, the course TA, through GitHub and in-person demonstrations.
+Created by [Hasan Mohamed Othman](https://github.com/HasanElakad) and [Kamal Fathalla](https://github.com/kamalfathalla2005-art).
 
-## Current prototype
+[Download for Windows](https://github.com/HasanElakad/os-practice/releases/latest/download/KernelLab-Setup.exe) · [Build on macOS](#macos) · [Watch the video guide](https://youtu.be/uCohih3geqc)
+
+The video uses the previous name, **OS Practice**. You can also open it from **How to use** in either app. **About** links to both developers and this repository.
+
+## Windows
+
+1. Download `KernelLab-Setup.exe` from [GitHub Releases](https://github.com/HasanElakad/os-practice/releases/latest). The x64 installer includes the .NET runtime.
+2. The installer is unsigned. Before running it, open PowerShell in the download folder and run `Get-FileHash .\KernelLab-Setup.exe -Algorithm SHA256`. Check the result against the release checksum. Stop if they differ.
+3. Open the installer, click **Next**, choose the installation folder and optional desktop shortcut, then select **Install** and **Finish**.
+4. Start **KernelLab** from the Start menu. To remove it, use **Settings → Apps → Installed apps**.
+
+See the [Windows build guide](windows/README.md) to compile it yourself.
+
+## macOS
+
+Use a Mac running macOS 14 or later. Install Xcode with Swift 6 support, open it once to finish setup, and check that `xcrun swiftc --version` reports Swift 6 or later. If Git or the command-line tools are missing, run `xcode-select --install` in Terminal and finish the installation first.
+
+### First run
+
+In Terminal, run these commands from a folder where you keep projects. Stop if a command fails.
+
+```sh
+git clone https://github.com/HasanElakad/os-practice.git
+cd os-practice
+bash scripts/check.sh
+bash scripts/build.sh
+open "dist/KernelLab.app"
+```
+
+The build targets your Mac’s processor and signs the app locally. To launch it later, open `dist/KernelLab.app` in Finder or copy the app into Applications.
+
+### Update an existing copy
+
+Quit the app, open Terminal in the existing `os-practice` folder and run the following. Save any local edits before switching branches.
+
+```sh
+git switch main
+git pull --ff-only
+bash scripts/check.sh
+bash scripts/build.sh
+open "dist/KernelLab.app"
+```
+
+If you copied the app into Applications, replace that copy after rebuilding. Practice history is stored separately and survives updates.
+
+### If macOS shows a warning
+
+KernelLab has no Apple Developer ID signature or notarization. Build from the source you reviewed using the commands above. If macOS still blocks a verified copy because the developer cannot be verified, try opening it once, then go to **System Settings → Privacy & Security → Open Anyway** and confirm for this app only. Keep Gatekeeper enabled. If macOS reports malware or a damaged app, stop and check the source. See [Apple’s guidance](https://support.apple.com/en-us/102445).
+
+## Exercises
 
 The CPU scheduling module supports FCFS, SJF, SRTF, Round Robin, and multilevel scheduling with one CPU or a CPU per queue. Students can:
 
@@ -16,36 +65,9 @@ The CPU scheduling module supports FCFS, SJF, SRTF, Round Robin, and multilevel 
 
 The Deadlock module covers resource-allocation graphs and Banker’s algorithm. It includes lecture questions, random and custom tables, step-by-step practice, and controls to reveal one step or the full solution in class. The I/O Devices module covers disk scheduling with FIFO, SSTF, SCAN, and C-SCAN. Students pick the next track request, watch the head path and total head movement, and compare a worked distance calculation, using the lecture's Table 11.2 example or their own requests. Other planned topics include synchronization, main memory, virtual memory, processes, and threads.
 
-## Platform status
+## Contributing
 
-The working prototype uses SwiftUI and AppKit and runs on **macOS 14 or later**. The local build targets the Mac's processor architecture. A native Windows edition (C# and WPF on .NET 10) lives in [`windows/`](windows/) with the same screens and exercises. It ships as a self-contained x64 installer, `OS Practice Setup.exe`. See the [Windows README](windows/README.md) for build and install steps.
-
-## Build and run on macOS
-
-Install Xcode and its command-line tools, then clone this repository.
-
-```sh
-git clone https://github.com/HasanElakad/os-practice.git
-cd os-practice
-bash scripts/check.sh
-bash scripts/build.sh
-open "dist/OS Practice.app"
-```
-
-The build produces two release files in `dist/`:
-
-- `OS Practice.app`
-- `OS Practice.zip`
-
-Subsequent builds replace these files and move previous bundles into the ignored `.build/` directory. Avoid extracting the ZIP in `dist/`, since Finder may create a numbered duplicate.
-
-The prototype has a local ad hoc signature. Trusted signing and notarization for student downloads are future distribution work.
-
-## Collaborating
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, branches, pull requests, and review. Use [GitHub Issues](https://github.com/HasanElakad/os-practice/issues) to track work.
-
-A typical task moves through **planned → in progress → ready for review → complete**. Each pull request should link its issue, explain the change, and include verification. TA feedback and in-person demonstration notes can be recorded on the relevant issue.
+Fork the project and open a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) for the review process and [Issues](https://github.com/HasanElakad/os-practice/issues) for planned work.
 
 ## Source layout
 
@@ -63,10 +85,4 @@ A typical task moves through **planned → in progress → ready for review → 
 | `scripts/` | Validation, icon generation, and app packaging |
 | `Tests/` | Scheduling, deadlock, and disk scheduling regression checks |
 
-The repository includes structured question data with slide references. The original course presentations and PDFs are kept outside the repository. The crest identifies the course prototype. Permission for wider redistribution of course material and university branding should be confirmed before public release.
-
-## Releases and course delivery
-
-GitHub Actions checks pull requests and builds a downloadable macOS artifact. Validated installers are intended to be shared through GitHub Releases and the course LMS once the supported platforms and distribution setup are ready.
-
-No open-source license has been selected. Confirm licensing with both contributors before a public release.
+The repository includes structured exercise data and slide references. Original lecture decks and PDFs stay outside Git. No open-source license has been selected.

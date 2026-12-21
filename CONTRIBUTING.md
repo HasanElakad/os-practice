@@ -1,20 +1,12 @@
-# Contributing to OS Practice
+# Contributing to KernelLab
 
 ## Getting access
 
-The repository owner can invite collaborators from **Settings → Collaborators** using their GitHub usernames. Kamal needs write access to contribute branches. Dr. Mustafa can use issues, pull requests, and the commit history to follow progress and provide feedback.
+Anyone can fork KernelLab and open a pull request. Only [Hasan](https://github.com/HasanElakad) and [Kamal](https://github.com/kamalfathalla2005-art) have write access. Hasan reviews contributions to `main`. Push your changes to your fork if you are an external contributor.
 
 ## Local development
 
-Clone the repository using the README instructions. macOS with Xcode is required to build the current interface. Any collaborator can edit and review the sources remotely through GitHub, and GitHub Actions provides a macOS build check. Windows desktop support is a tracked future task.
-
-The project has no third-party package dependencies. Open the folder in your preferred editor, make changes, then run:
-
-```sh
-bash scripts/check.sh
-bash scripts/build.sh
-open "dist/OS Practice.app"
-```
+Follow the [macOS instructions](README.md#macos) or [Windows build guide](windows/README.md). Both platforms run checks on pull requests.
 
 ## Task and branch workflow
 
@@ -24,7 +16,7 @@ open "dist/OS Practice.app"
 4. Push your branch and open a pull request linked to the issue.
 5. Include checks you ran and a screenshot or recording for visible interface changes.
 6. Add **ready-for-review** to the issue and request review from your teammate or TA.
-7. Address review comments, merge the pull request, and close the issue.
+7. Address review comments and leave merging to the maintainers.
 
 Example commands:
 
