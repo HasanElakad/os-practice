@@ -15,6 +15,13 @@ let processColors: [Color] = [
     Color(red: 0.59, green: 0.33, blue: 0.06)
 ]
 
+private let howToUseURL = URL(string: "https://youtu.be/uCohih3geqc")!
+
+@MainActor
+private func openHowToUse() {
+    NSWorkspace.shared.open(howToUseURL)
+}
+
 @MainActor
 private func showAbout() {
     let credits = NSAttributedString(
@@ -39,6 +46,9 @@ struct OSPracticeApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About OS Practice", action: showAbout)
+            }
+            CommandGroup(replacing: .help) {
+                Button("How to use OS Practice", action: openHowToUse)
             }
         }
     }
@@ -290,6 +300,8 @@ private struct PracticeView: View {
             }
             Spacer()
             Divider().overlay(.white.opacity(0.12))
+            nav("How to use","video",false,openHowToUse)
+                .help("Watch the step-by-step video guide on YouTube")
             nav("About","info.circle",false,showAbout)
         }
         .disabled(flight != nil)

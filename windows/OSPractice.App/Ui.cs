@@ -109,6 +109,7 @@ public static class Glyphs
     public const string ListBullet = "\uE8FD";
     public const string Trash = "\uE74D";
     public const string Warning = "\uE7BA";
+    public const string Video = "\uE714";
 }
 
 /// <summary>Small builders that keep the WPF screens close to the SwiftUI layout code.</summary>

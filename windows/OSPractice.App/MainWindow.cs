@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -148,9 +149,12 @@ public sealed class MainWindow : Window
         var brand = Ui.H(10, logo, Ui.Text("OS Practice", 19, FontWeights.Bold, Colors.White)).Margin(6, 0, 0, 28);
 
         var divider = new Border { Height = 1, Background = Theme.Brush(Colors.White, 0.12), Margin = new Thickness(0, 0, 0, 5) };
+        var howToUse = NavButton("How to use", Glyphs.Video, false, OpenHowToUse);
+        howToUse.ToolTip = "Watch the step-by-step video guide on YouTube";
         var about = NavButton("About", Glyphs.Info, false, ShowAbout);
         var footer = new StackPanel();
         footer.Children.Add(divider);
+        footer.Children.Add(howToUse);
         footer.Children.Add(about);
 
         var sidebar = new DockPanel { LastChildFill = false };
@@ -372,6 +376,22 @@ public sealed class MainWindow : Window
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(path);
         encoder.Save(file);
+    }
+
+    private const string HowToUseUrl = "https://youtu.be/uCohih3geqc";
+
+    private void OpenHowToUse()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(HowToUseUrl) { UseShellExecute = true });
+        }
+        catch
+        {
+            MessageBox.Show(this,
+                $"Could not open your browser automatically.\n\nWatch the step-by-step guide at:\n{HowToUseUrl}",
+                "How to use OS Practice", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
     }
 
     private void ShowAbout() => MessageBox.Show(this,
